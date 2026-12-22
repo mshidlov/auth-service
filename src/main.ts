@@ -4,16 +4,18 @@ import cookieParser from 'cookie-parser';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as process from "node:process";
+import { createCorsOptions } from './cors-options';
 
 async function bootstrap() {
+  const corsOptions = createCorsOptions(
+    process.env.CORS_ORIGIN,
+    process.env.NODE_ENV,
+  );
   const app = await NestFactory.create(AppModule);
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe());
   app.enableShutdownHooks();
-  app.enableCors({
-    origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : '*',
-    credentials: true,
-  })
+  app.enableCors(corsOptions);
   app.setGlobalPrefix(process.env.GLOBAL_PREFIX)
   const config = new DocumentBuilder()
     .setTitle('Authentication Service')

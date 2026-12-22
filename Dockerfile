@@ -24,6 +24,7 @@ RUN npm run db:generate
 # Stage 3: Production image, copy all the files and run the application
 FROM node:${NODE_DOCKER_IMAGE_TAG} AS runner
 WORKDIR /app
+ENV NODE_ENV=production
 
 # Copy the build output from the builder stage
 COPY --from=build /app/dist ./dist
