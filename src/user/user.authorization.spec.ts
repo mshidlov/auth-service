@@ -100,7 +100,7 @@ describe('user authorization', () => {
       async (method) => {
         const token = sign(claims([{ r: 'user', p: ['R'] }]), SECRET);
         await request(app.getHttpServer())
-          [method]('/user/1-id')
+          [method]('/user/1')
           .set('Authorization', `Bearer ${token}`)
           .expect(403);
       },
@@ -127,6 +127,48 @@ describe('user authorization', () => {
     it('answers 400 for an id that is not a number', async () => {
       await get('/user/abc', claims()).expect(400);
     });
+  });
+
+  describe.each([
+    ['put', 'U'],
+    ['delete', 'D'],
+  ] as const)('%s /user/:userId', (method, privilege) => {
+    const dto = { firstName: 'A', lastName: 'B' };
+    const send = (id: string) =>
+      request(app.getHttpServer())
+        [method](`/user/${id}`)
+        .set(
+          'Authorization',
+          `Bearer ${sign(claims([{ r: 'user', p: [privilege] }]), SECRET)}`,
+        )
+        .send(dto);
+
+    beforeEach(() => update.mockClear());
+
+    it('answers 400 for an id that is not a number', async () => {
+      await send('abc').expect(400);
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    if (method === 'put') {
+      it('updates the user named in the URL', async () => {
+        const { body } = await send('2').expect(200);
+        expect(body).toMatchObject({ id: 2, accountId: 10 });
+        expect(update).toHaveBeenCalledWith({
+          where: { id: 2, accountId: 10n, isDeleted: false },
+          data: dto,
+        });
+      });
+
+      it('answers 404 for a user in another account', async () => {
+        await send('3').expect(404);
+        expect(update).not.toHaveBeenCalled();
+      });
+    } else {
+      it('reaches the handler, which is not implemented yet', async () => {
+        await send('2').expect(501);
+      });
+    }
   });
 
   describe('updateUser', () => {
