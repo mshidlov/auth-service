@@ -30,13 +30,14 @@ export class AuthenticationController{
     async login(@Body() loginRequest:LoginRequest,
                 @Res({ passthrough: true }) response:Response): Promise<LoginResponse>{
         try {
-            this.logger.log(`Login attempt for user ${loginRequest.username}`);
+            // The username is not logged: people type passwords into that field by mistake.
+            this.logger.log('Login attempt');
             const result = await this.authenticationService.login(loginRequest);
             this.setCookies(response, result.access_token, result.refresh_token);
-            this.logger.log(`Login successful for user ${loginRequest.username}`);
+            this.logger.log(`Login successful for user ${result.user.id}`);
             return result;
         } catch (error) {
-            this.logger.error(`Login failed for user ${loginRequest.username} with error ${error}`);
+            this.logger.error(`Login failed with error ${error}`);
             throw error;
         }
     }
@@ -47,13 +48,13 @@ export class AuthenticationController{
     async signup(@Body() signupRequest:SignupRequest,
                  @Res({passthrough: true}) response: Response): Promise<LoginResponse>{
         try {
-            this.logger.log(`Signup attempt for user ${signupRequest.username}`);
+            this.logger.log('Signup attempt');
             const result = await this.authenticationService.signup(signupRequest.password, signupRequest.username, signupRequest.email);
             this.setCookies(response, result.access_token, result.refresh_token);
-            this.logger.log(`Signup successful for user ${signupRequest.username}`);
+            this.logger.log(`Signup successful for user ${result.user.id}`);
             return result;
         } catch (error) {
-            this.logger.error(`Signup failed for user ${signupRequest.username}`);
+            this.logger.error('Signup failed');
             throw error;
         }
     }

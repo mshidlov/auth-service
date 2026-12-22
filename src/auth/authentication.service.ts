@@ -103,8 +103,6 @@ export class AuthenticationService {
             throw new UnauthorizedException('Username is already taken.');
         }
 
-        this.logger.log(`signup user, username=${username}`);
-
         const {salt, hash, iterations, pepperVersion} =
             await this.authUtils.hashPassword(password);
 
@@ -134,7 +132,7 @@ export class AuthenticationService {
             }
             return token
         } catch (error) {
-            this.logger.error(`User ${jwtPayload.id} failed logout user ${userId} refresh token ${refresh_token}`, error.message);
+            this.logger.error(`User ${jwtPayload.id} failed logout user ${userId} with error: ${error.message}`);
             throw error;
         }
     }
