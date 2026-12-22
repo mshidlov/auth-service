@@ -72,12 +72,11 @@ Each feature directory follows `*.controller.ts` → `*.service.ts` → `*.repos
 
 ### Authorization
 
-`JwtGuard` is applied per controller with `@UseGuards(JwtGuard)` (it is not a global guard). It honors `@Public()` and `@RequirePermissions(...)` from `src/auth/decorators`. Things that look like they enforce permissions but currently do not:
+`JwtGuard` is applied per controller with `@UseGuards(JwtGuard)` (it is not a global guard). It honors `@Public()` and `@RequirePermissions({ resource, privilege })` from `src/auth/decorators`; every listed permission must be in the token's `{ r, p[] }` claims, otherwise the request gets 403.
 
-- `@Permissions([{ resource, action }])` from `src/decorators` (used on user/email/password controllers) writes metadata under the key `permissions`, which nothing reads.
-- `JwtGuard.canActivatePermissions` compares `permission.resource` / `permission.privilege`, but the token carries `{ r, p[] }`, so a handler marked `@RequirePermissions` would always be denied.
-- `AuthenticationService.convertToPrivilegeEnum` indexes `PrivilegeEnum` (keys `CREATE`/`READ`/…) with the DB value (`C`/`R`/…), yielding `undefined` entries in `p`.
-- User routes do not compare the `:id` path parameter with the caller's `id` or `account` from the JWT.
+- User routes are scoped to the caller's account: `UserRepository` filters on the JWT's `account`, so a user in another account answers 404. `GET /user/:id` needs no permission; `PUT` and `DELETE` require `user` `U` / `D`.
+- `PUT` and `DELETE /user/:user-id` still do not match normal URLs, because `:user-id` is not a valid Express parameter name.
+- The unwired email and password controllers use `@RequirePermissions` but have no account check yet; add one before registering them.
 
 ### Data model (`prisma/schema.prisma`)
 

@@ -8,8 +8,8 @@ export class UserService{
     constructor(private userRepository: UserRepository) {
     }
 
-    async getUser(userId: number): Promise<UserDto>{
-        const user = await this.userRepository.getUser(userId);
+    async getUser(userId: number, accountId: number): Promise<UserDto>{
+        const user = await this.userRepository.getUser(userId, accountId);
         if(user){
             return {
                 id: Number(user.id),
@@ -27,8 +27,10 @@ export class UserService{
         throw new NotFoundException(`User with id ${userId} not found`);
     }
 
-    async updateUser(userId: number, updateUserDto:UpdateUserDto): Promise<UserDto> {
-        const user = await this.userRepository.updateUser(userId, {
+    async updateUser(userId: number, accountId: number, updateUserDto:UpdateUserDto): Promise<UserDto> {
+        // Prisma update throws on a missing row, so look it up first to answer 404
+        await this.getUser(userId, accountId);
+        const user = await this.userRepository.updateUser(userId, accountId, {
             firstName: updateUserDto.firstName,
             lastName: updateUserDto.lastName,
         });

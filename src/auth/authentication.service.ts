@@ -6,7 +6,6 @@ import {AuthenticationRepository} from "./authentication.repository";
 import {
     permission,
     refresh_token,
-    role_permission,
     privilege,
     user,
     account,
@@ -79,23 +78,6 @@ export class AuthenticationService {
                 roles: permissionsAndRoles.roles,
             },
         };
-    }
-
-    private groupPermissionsByResource(permissions: (role_permission & {
-        permission: permission
-    })[]): PermissionsDto[] {
-        return permissions.reduce((acc, rolePermission) => {
-            const index = acc.findIndex((p) => p.r === rolePermission.permission.resource);
-            if (index > -1) {
-                acc[index].p.push(PrivilegeEnum[rolePermission.permission.privilege]);
-            } else {
-                acc.push({
-                    r: rolePermission.permission.resource,
-                    p: [PrivilegeEnum[rolePermission.permission.privilege]],
-                });
-            }
-            return acc
-        }, [] as PermissionsDto[]);
     }
 
     async signup(password: string, username: string, email?: string): Promise<LoginResponse> {
@@ -212,17 +194,11 @@ export class AuthenticationService {
         ).map(([key, value]) => {
             return {
                 r: key,
-                p: value.map((it) => this.convertToPrivilegeEnum(it.privilege)),
+                // The database values are the PrivilegeEnum values (C/R/U/D)
+                p: value.map((it) => it.privilege as PrivilegeEnum),
             };
         });
     }
-
-    private convertToPrivilegeEnum(
-        privilege: privilege,
-    ): PrivilegeEnum | undefined {
-        return PrivilegeEnum[privilege.toString() as keyof typeof PrivilegeEnum];
-    }
-
 
     private async signupSso(provider: 'GOOGLE', profile: SsoPayloadDto) {
         await this.ensureEmailIsUnique(profile.email);

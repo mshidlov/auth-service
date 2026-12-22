@@ -1,9 +1,9 @@
 import { AuthGuard } from '@nestjs/passport';
-import {ExecutionContext, Injectable} from '@nestjs/common';
+import { ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PUBLIC_DECORATOR_KEY } from '../decorators/is-public.decorator';
 import { REQUIRE_PERMISSIONS_DECORATOR_KEY } from '../decorators/permissions.decorator';
-import { PrivilegeEnum } from '../entities';
+import { JwtPayloadDto, PrivilegeEnum } from '../entities';
 
 @Injectable()
 export class JwtGuard extends AuthGuard('jwt') {
@@ -18,12 +18,7 @@ export class JwtGuard extends AuthGuard('jwt') {
     );
   }
 
-  private getJwtPayload(context: ExecutionContext): {
-    userId: number;
-    accountId: number;
-    roles: string[];
-    permissions: { resource: string; privilege: string }[];
-  } {
+  private getJwtPayload(context: ExecutionContext): JwtPayloadDto {
     const request = context.switchToHttp().getRequest();
     return request.user;
   }
@@ -47,16 +42,11 @@ export class JwtGuard extends AuthGuard('jwt') {
     }
 
     return this.canActivatePermissions(context, user);
-
   }
 
   private canActivatePermissions(
     context: ExecutionContext,
-    user: {
-      userId: number;
-      accountId: number;
-      permissions: { resource: string; privilege: string }[];
-    },
+    user: JwtPayloadDto,
   ) {
     const requiredPermission = this.reflector.get<
       {
@@ -68,10 +58,9 @@ export class JwtGuard extends AuthGuard('jwt') {
       return true;
     }
     return requiredPermission.every((it) =>
-      user.permissions.some(
+      user.permissions?.some(
         (permission) =>
-          permission.resource === it.resource &&
-          permission.privilege === it.privilege,
+          permission.r === it.resource && permission.p.includes(it.privilege),
       ),
     );
   }

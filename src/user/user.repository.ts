@@ -7,19 +7,22 @@ export class UserRepository{
     constructor(private prismaService: PrismaService) {
     }
 
-    getUser(id: number): Promise<user>{
+    // BigInt() also rejects an undefined accountId, which Prisma would treat as "no filter"
+    async getUser(id: number, accountId: number): Promise<user>{
         return this.prismaService.user.findUnique({
             where: {
                 id: id,
+                accountId: BigInt(accountId),
                 isDeleted: false
             }
         })
     }
 
-    updateUser(userId: number, user: Omit<user, "id" | "username"  | "accountId" | "isDeleted" | "isVerified" | "isBlocked" | "updatedAt" | "createdAt">) {
+    async updateUser(userId: number, accountId: number, user: Omit<user, "id" | "username"  | "accountId" | "isDeleted" | "isVerified" | "isBlocked" | "updatedAt" | "createdAt">) {
         return this.prismaService.user.update({
             where: {
                 id: userId,
+                accountId: BigInt(accountId),
                 isDeleted: false
             },
             data: {

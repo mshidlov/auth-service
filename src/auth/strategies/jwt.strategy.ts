@@ -2,6 +2,7 @@ import { Strategy, ExtractJwt } from 'passport-jwt';
 import { PassportStrategy } from '@nestjs/passport';
 import { Request } from 'express';
 import { Injectable } from '@nestjs/common';
+import { JwtPayloadDto } from '../entities';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -20,12 +21,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     return req?.cookies?.access_token;
   };
 
-  async validate(payload: any): Promise<{
-    id: number;
-    account: number;
-    roles: string[];
-    permissions: { resource: string; privilege:string }[];
-  }> {
+  async validate(payload: any): Promise<JwtPayloadDto> {
     return {
       id: payload.id,
       account: payload.account,

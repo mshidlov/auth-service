@@ -3,11 +3,11 @@ import {ForgotPasswordDto} from "./entities/forgot-password.dto";
 import {PasswordService} from "./password.service";
 import {ApiResponse} from "@nestjs/swagger";
 import {ResetPasswordDto} from "./entities/reset-password.dto";
-import {IntParam, Permissions} from "../decorators";
+import {IntParam} from "../decorators";
 import {UpdatePasswordDto} from "./entities/update-password.dto";
 import {JwtGuard} from "../auth/guards";
-import {JwtPayload} from "../auth/decorators";
-import {JwtPayloadDto} from "../auth/entities";
+import {JwtPayload, RequirePermissions} from "../auth/decorators";
+import {JwtPayloadDto, PrivilegeEnum} from "../auth/entities";
 
 
 
@@ -49,10 +49,7 @@ The token will be valid for a certain amount of time.`
     }
 
     @UseGuards(JwtGuard)
-    @Permissions([{
-        resource: 'user',
-        action: 'update'
-    }])
+    @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.UPDATE})
     @Put(':user-id/password')
     async updatePassword(
         @JwtPayload() jwtPayload: JwtPayloadDto,
