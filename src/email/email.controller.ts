@@ -1,10 +1,10 @@
 import {Body, Controller, Delete, Get, Logger, Param, Post, UseGuards} from "@nestjs/common";
-import {IntParam, Permissions} from "../decorators";
+import {IntParam} from "../decorators";
 import {EmailAddressDto} from "./entities";
 import {EmailService} from "./email.service";
 import {CreateEmailAddressDto} from "./entities/create-email-address.dto";
-import {JwtPayloadDto} from "../auth/entities";
-import {JwtPayload, Public} from "../auth/decorators";
+import {JwtPayloadDto, PrivilegeEnum} from "../auth/entities";
+import {JwtPayload, Public, RequirePermissions} from "../auth/decorators";
 import {JwtGuard} from "../auth/guards";
 
 @UseGuards(JwtGuard)
@@ -15,10 +15,7 @@ export class EmailController{
     constructor(private emailService: EmailService) {
     }
     @Post(':user-id/email')
-    @Permissions([{
-        resource: 'user',
-        action: 'update',
-    }])
+    @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.UPDATE})
     async createEmail(
         @JwtPayload() jwtPayload: JwtPayloadDto,
         @IntParam('user-id') userId:number,
@@ -35,10 +32,7 @@ export class EmailController{
     }
 
     @Get(':user-id/email/:email-id')
-    @Permissions([{
-        resource: 'user',
-        action: 'get',
-    }])
+    @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.READ})
     async getEmail(
         @JwtPayload() jwtPayload: JwtPayloadDto,
         @IntParam('user-id') userId:number,
@@ -54,10 +48,7 @@ export class EmailController{
         }
     }
 
-    @Permissions([{
-        resource: 'user',
-        action: 'get',
-    }])
+    @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.READ})
     @Get(':user-id/email')
     async getEmails(
         @JwtPayload() jwtPayload: JwtPayloadDto,
@@ -73,10 +64,7 @@ export class EmailController{
         }
     }
 
-    @Permissions([{
-        resource: 'user',
-        action: 'delete',
-    }])
+    @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.DELETE})
     @Delete(':user-id/email/:email-id')
     async deleteEmail(
         @JwtPayload() jwtPayload: JwtPayloadDto,

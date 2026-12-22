@@ -22,7 +22,7 @@ npm run test:e2e             # same, with --config test/jest-e2e.json
 State of these commands as of writing (verified):
 
 - **Build** passes.
-- **Unit tests**: `src/auth/auth.util.spec.ts` (password hashing) and `src/data-access/database-url.spec.ts` (`DATABASE_URL` parsing) are the only specs so far; `npm test` passes. `@suites/unit` (with `@suites/doubles.jest` and `@suites/di.nestjs`; the successor of Automock) is the installed mocking helper. Jest can only `require()` the ESM-only Nest 12 packages on Node >= 24.9 **with** `--experimental-vm-modules`, which is why the test scripts call `node --experimental-vm-modules node_modules/jest/bin/jest.js`; a bare `npx jest` fails with "Must use import to load ES Module". The jest config uses `jest-html-reporters` with `openReport: true`, which opens a browser after every run — pass `--reporters=default` locally. The `html-report/` output is what CI publishes to GitHub Pages.
+- **Unit tests**: specs cover password hashing, `DATABASE_URL` parsing, token permissions (`src/auth/authentication.service.spec.ts`) and user-route authorization (`src/user/user.authorization.spec.ts`, HTTP-level with a stubbed `PrismaService`); `npm test` passes. `@suites/unit` (with `@suites/doubles.jest` and `@suites/di.nestjs`; the successor of Automock) is the installed mocking helper. Jest can only `require()` the ESM-only Nest 12 packages on Node >= 24.9 **with** `--experimental-vm-modules`, which is why the test scripts call `node --experimental-vm-modules node_modules/jest/bin/jest.js`; a bare `npx jest` fails with "Must use import to load ES Module". The jest config uses `jest-html-reporters` with `openReport: true`, which opens a browser after every run — pass `--reporters=default` locally. The `html-report/` output is what CI publishes to GitHub Pages.
 - **E2E**: `test/app.e2e-spec.ts` is untouched Nest boilerplate (expects `GET /` → `Hello World!`, a route that doesn't exist) and boots the full `AppModule`, so it needs all env vars and a database.
 - **Lint/format**: most of `src/` is not Prettier-formatted (4-space indent, double quotes vs. the configured `singleQuote` + `trailingComma: all`). `npm run lint` / `npm run format` will rewrite ~55 files. After its auto-fix pass `npm run lint` exits clean; parameters that are intentionally unused are prefixed with `_` (`argsIgnorePattern`). To keep diffs focused, check without writing (`npx eslint "{src,test}/**/*.ts"`, `npx prettier --check <files>`) and format only files you touch. On a Windows checkout with `core.autocrlf=true`, Prettier additionally flags every line for CRLF.
 - **Docker**: `Dockerfile` does `COPY /resorces ./resorces`, but no such directory exists in the repo, so `docker build` fails until that is resolved.
@@ -72,12 +72,11 @@ Each feature directory follows `*.controller.ts` → `*.service.ts` → `*.repos
 
 ### Authorization
 
-`JwtGuard` is applied per controller with `@UseGuards(JwtGuard)` (it is not a global guard). It honors `@Public()` and `@RequirePermissions(...)` from `src/auth/decorators`. Things that look like they enforce permissions but currently do not:
+`JwtGuard` is applied per controller with `@UseGuards(JwtGuard)` (it is not a global guard). It honors `@Public()` and `@RequirePermissions({ resource, privilege })` from `src/auth/decorators`; every listed permission must be in the token's `{ r, p[] }` claims, otherwise the request gets 403.
 
-- `@Permissions([{ resource, action }])` from `src/decorators` (used on user/email/password controllers) writes metadata under the key `permissions`, which nothing reads.
-- `JwtGuard.canActivatePermissions` compares `permission.resource` / `permission.privilege`, but the token carries `{ r, p[] }`, so a handler marked `@RequirePermissions` would always be denied.
-- `AuthenticationService.convertToPrivilegeEnum` indexes `PrivilegeEnum` (keys `CREATE`/`READ`/…) with the DB value (`C`/`R`/…), yielding `undefined` entries in `p`.
-- User routes do not compare the `:id` path parameter with the caller's `id` or `account` from the JWT.
+- User routes are scoped to the caller's account: `UserRepository` filters on the JWT's `account`, so a user in another account answers 404. `GET /user/:id` needs no permission; `PUT` and `DELETE` require `user` `U` / `D`.
+- `PUT` and `DELETE /user/:user-id` still do not match normal URLs, because `:user-id` is not a valid Express parameter name.
+- The unwired email and password controllers use `@RequirePermissions` but have no account check yet; add one before registering them.
 
 ### Data model (`prisma/schema.prisma`)
 

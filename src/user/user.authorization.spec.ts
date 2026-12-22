@@ -1,0 +1,156 @@
+import { Controller, Get, INestApplication, UseGuards } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { sign } from 'jsonwebtoken';
+import request from 'supertest';
+import { RequirePermissions } from '../auth/decorators';
+import { PrivilegeEnum } from '../auth/entities';
+import { JwtGuard } from '../auth/guards';
+import { JwtStrategy } from '../auth/strategies/jwt.strategy';
+import { PrismaService } from '../data-access';
+import { UserModule } from './user.module';
+import { UserService } from './user.service';
+
+const SECRET = 'unit-test-secret';
+
+@UseGuards(JwtGuard)
+@Controller('guarded')
+class GuardedController {
+  @Get()
+  @RequirePermissions(
+    { resource: 'user', privilege: PrivilegeEnum.READ },
+    { resource: 'user', privilege: PrivilegeEnum.UPDATE },
+  )
+  get() {
+    return 'ok';
+  }
+}
+
+describe('user authorization', () => {
+  const originalSecret = process.env.JWT_SECRET;
+  const rows = [
+    { id: 1n, accountId: 10n, isDeleted: false },
+    { id: 2n, accountId: 10n, isDeleted: false },
+    { id: 3n, accountId: 20n, isDeleted: false },
+  ];
+  // Like Prisma, ignores filters whose value is undefined
+  const find = (where: Record<string, unknown>) =>
+    rows.find((row) =>
+      Object.entries(where).every(
+        ([key, value]) => value === undefined || row[key] == value,
+      ),
+    ) ?? null;
+  const update = jest.fn(async ({ where }) => find(where));
+  let app: INestApplication;
+
+  const get = (path: string, claims?: object) => {
+    const req = request(app.getHttpServer()).get(path);
+    return claims
+      ? req.set('Authorization', `Bearer ${sign(claims, SECRET)}`)
+      : req;
+  };
+  const claims = (permissions: unknown[] = []) => ({
+    id: 1,
+    account: 10,
+    roles: [],
+    permissions,
+  });
+
+  beforeAll(async () => {
+    process.env.JWT_SECRET = SECRET;
+    jest.spyOn(console, 'dir').mockImplementation();
+    const module = await Test.createTestingModule({
+      imports: [UserModule],
+      controllers: [GuardedController],
+      providers: [JwtStrategy],
+    })
+      .overrideProvider(PrismaService)
+      .useValue({
+        user: { findUnique: async ({ where }) => find(where), update },
+      })
+      .compile();
+    app = module.createNestApplication({ logger: false });
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    jest.restoreAllMocks();
+    if (originalSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = originalSecret;
+  });
+
+  describe('@RequirePermissions', () => {
+    it.each([
+      ['all required privileges', [{ r: 'user', p: ['R', 'U'] }], 200],
+      ['only some of the privileges', [{ r: 'user', p: ['R'] }], 403],
+      ['another resource', [{ r: 'role', p: ['R', 'U'] }], 403],
+      ['no permissions', [], 403],
+    ])('token with %s', async (_name, permissions, status) => {
+      await get('/guarded', claims(permissions)).expect(status);
+    });
+
+    it('denies a token without a permissions claim', async () => {
+      await get('/guarded', { id: 1, account: 10 }).expect(403);
+    });
+
+    it('rejects a request without a token', async () => {
+      await get('/guarded').expect(401);
+    });
+
+    it.each(['put', 'delete'] as const)(
+      'is enforced on %s /user',
+      async (method) => {
+        const token = sign(claims([{ r: 'user', p: ['R'] }]), SECRET);
+        await request(app.getHttpServer())
+          [method]('/user/1-id')
+          .set('Authorization', `Bearer ${token}`)
+          .expect(403);
+      },
+    );
+  });
+
+  describe('GET /user/:id', () => {
+    it.each([
+      ['the caller', 1],
+      ['a user in the same account', 2],
+    ])('returns %s', async (_name, id) => {
+      const { body } = await get(`/user/${id}`, claims()).expect(200);
+      expect(body).toMatchObject({ id, accountId: 10 });
+    });
+
+    it('answers 404 for a user in another account', async () => {
+      await get('/user/3', claims()).expect(404);
+    });
+
+    it('does not return a user when the token has no account', async () => {
+      await get('/user/1', { id: 1 }).expect(500);
+    });
+
+    it('answers 400 for an id that is not a number', async () => {
+      await get('/user/abc', claims()).expect(400);
+    });
+  });
+
+  describe('updateUser', () => {
+    const dto = { firstName: 'A', lastName: 'B' };
+
+    beforeEach(() => update.mockClear());
+
+    it('updates a user in the same account', async () => {
+      await expect(
+        app.get(UserService).updateUser(2, 10, dto),
+      ).resolves.toMatchObject({ id: 2 });
+      expect(update).toHaveBeenCalledWith({
+        where: { id: 2, accountId: 10n, isDeleted: false },
+        data: dto,
+      });
+    });
+
+    it('does not touch a user in another account', async () => {
+      await expect(
+        app.get(UserService).updateUser(3, 10, dto),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(update).not.toHaveBeenCalled();
+    });
+  });
+});
