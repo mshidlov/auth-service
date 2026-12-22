@@ -25,7 +25,6 @@ export class JwtGuard extends AuthGuard('jwt') {
     permissions: { resource: string; privilege: string }[];
   } {
     const request = context.switchToHttp().getRequest();
-    console.dir(request.user);
     return request.user;
   }
 
