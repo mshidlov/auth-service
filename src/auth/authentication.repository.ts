@@ -9,12 +9,11 @@ import {
     role_permission,
     user,
     user_role,
-    PrismaClient, privilege, single_sign_on_origin
-} from "@prisma/client";
-import * as runtime from '@prisma/client/runtime/library';
+    Prisma, privilege, single_sign_on_origin
+} from "../generated/prisma/client";
 import { randomBytes } from 'crypto';
 
-type transaction = Omit<PrismaClient, runtime.ITXClientDenyList>;
+type transaction = Prisma.TransactionClient;
 
 @Injectable()
 export class AuthenticationRepository {

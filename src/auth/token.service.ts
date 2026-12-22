@@ -91,7 +91,7 @@ export class TokenService {
             jwt.sign(payload, this.options.secretKey,{
                 expiresIn: this.options.expiresIn,
                 ...(options || {}),
-            },
+            } as jwt.SignOptions,
             (error, encoded) => {
                 if(error){
                     reject(error)

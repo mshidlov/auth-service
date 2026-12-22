@@ -4,7 +4,7 @@ import {
   account,
   password,
   permission,
-  PrismaClient,
+  Prisma,
   privilege,
   refresh_token,
   role,
@@ -12,10 +12,9 @@ import {
   user,
   user_email,
   user_role,
-} from '@prisma/client';
-import * as runtime from '@prisma/client/runtime/library';
+} from '../generated/prisma/client';
 
-type transaction = Omit<PrismaClient, runtime.ITXClientDenyList>;
+type transaction = Prisma.TransactionClient;
 @Injectable()
 export class UserRepository {
   private readonly logger = new Logger(UserRepository.name);
@@ -250,7 +249,7 @@ export class UserRepository {
 
   async transaction<T>(
     fn: (
-      connection: Omit<PrismaClient, runtime.ITXClientDenyList>,
+      connection: Prisma.TransactionClient,
     ) => Promise<T>,
   ): Promise<T> {
     return this.prisma.$transaction(async (tx) => await fn(tx));

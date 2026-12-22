@@ -1,5 +1,5 @@
 import {Injectable} from "@nestjs/common";
-import {user, user_email} from "@prisma/client";
+import {user, user_email} from "../generated/prisma/client";
 import {LimitationExceedException, UniqueException} from "./exceptions";
 import {EmailConfig} from "./email.config";
 import {PrismaService} from "../data-access";

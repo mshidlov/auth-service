@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import {UserModule} from "./user";
 import {PassportModule} from "@nestjs/passport";
-import {JwtModule} from "@nestjs/jwt";
+import {JwtModule, JwtSignOptions} from "@nestjs/jwt";
 
 import {Reflector} from "@nestjs/core";
 import * as process from "node:process";
@@ -20,7 +20,7 @@ import {AuthOptions} from "./auth/entities/auth-options.dto";
       global: true,
       secret: process.env.JWT_SECRET,
       signOptions: {
-        expiresIn: process.env.JWT_EXPIRES_IN,
+        expiresIn: process.env.JWT_EXPIRES_IN as JwtSignOptions['expiresIn'],
       },
     }),
     AuthenticationModule,
