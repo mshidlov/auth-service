@@ -57,7 +57,6 @@ describe('user authorization', () => {
 
   beforeAll(async () => {
     process.env.JWT_SECRET = SECRET;
-    jest.spyOn(console, 'dir').mockImplementation();
     const module = await Test.createTestingModule({
       imports: [UserModule],
       controllers: [GuardedController],
@@ -74,7 +73,6 @@ describe('user authorization', () => {
 
   afterAll(async () => {
     await app?.close();
-    jest.restoreAllMocks();
     if (originalSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = originalSecret;
   });

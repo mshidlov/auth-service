@@ -20,7 +20,6 @@ export class JwtGuard extends AuthGuard('jwt') {
 
   private getJwtPayload(context: ExecutionContext): JwtPayloadDto {
     const request = context.switchToHttp().getRequest();
-    console.dir(request.user);
     return request.user;
   }
 
