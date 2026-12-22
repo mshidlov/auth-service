@@ -99,7 +99,7 @@ export class EmailController{
         @IntParam('email-id') emailId:number,
         @Param('token') token:string){
         try{
-            this.logger.log(`User ${userId} is verifying email ${emailId} with token ${token}`);
+            this.logger.log(`User ${userId} is verifying email ${emailId}`);
             await this.emailService.verifyEmail(userId,emailId,token);
             this.logger.log(`Email ${emailId} verified for user ${userId}`);
         } catch (error) {
