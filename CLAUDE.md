@@ -42,7 +42,7 @@ There is no `ConfigModule.forRoot()` and no dotenv: the app does **not** load `.
 | `JWT_SECRET`, `JWT_EXPIRES_IN` | `AuthenticationConf`, `TokenService`, `JwtStrategy` | Boot fails with `JWT_SECRET is not set` if it is unset (`hideSecretKey`). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL` | `GoogleStrategy` | Required at boot even if Google login is unused. |
 | `SSO_LOGIN_SUCCESS_REDIRECT_URL`, `SSO_ERROR_PAGE_URL` | Google redirect handler | |
-| `CORS_ORIGIN` | `main.ts` | Comma-separated list; defaults to `*`. |
+| `CORS_ORIGIN` | `main.ts` (`src/cors-options.ts`) | Comma-separated list of exact origins (`scheme://host[:port]`); an invalid entry fails the boot. Only listed origins get `Access-Control-Allow-Credentials`. Unset or `*` allows any origin without credentials, and fails the boot when `NODE_ENV=production` (which the Docker image sets). |
 | `GLOBAL_PREFIX` | `main.ts` | Optional prefix for all routes. Swagger UI is served at `/api`. |
 | `EMAIL_USER`, `EMAIL_PASS`, `VERIFICATION_HOST`, `MAX_ASSOCIATED_EMAILS`, `PASSWORD_RESET_PAGE_URL`, `SENDGRID_*` | `src/email`, `src/password`, `src/notifications` | Only matter once those features are wired in (see below). |
 
