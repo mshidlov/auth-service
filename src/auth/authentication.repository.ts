@@ -20,7 +20,7 @@ export class AuthenticationRepository {
     constructor(private prismaService: PrismaService) {
     }
 
-    async createUserAccount(username: string, salt: string, hash: string, iterations: number, pepperVersion: string, email?: string): Promise<{
+    async createUserAccount(username: string, salt: string, hash: string, iterations: number, pepperVersion: string, _email?: string): Promise<{
         user: user & {
             account: account;
             refreshToken: refresh_token;
@@ -97,7 +97,7 @@ export class AuthenticationRepository {
         password: string,
         iterations: number,
         pepperVersion: string,
-        email?: string,
+        _email?: string,
     ): Promise<
         user & {
         account: account;

@@ -1,4 +1,4 @@
-import {Body, Controller, Delete, Get, Logger, Param, Post, Put, UseGuards} from "@nestjs/common";
+import {Body, Controller, Delete, Get, Logger, Param, Post, UseGuards} from "@nestjs/common";
 import {IntParam, Permissions} from "../decorators";
 import {EmailAddressDto} from "./entities";
 import {EmailService} from "./email.service";

@@ -1,5 +1,4 @@
-import {IsEmail, IsNotEmpty, IsString, IsStrongPassword} from "class-validator";
-import {ApiProperty} from "@nestjs/swagger";
+import {IsNotEmpty, IsString, IsStrongPassword} from "class-validator";
 
 export class ResetPasswordDto {
     @IsString()

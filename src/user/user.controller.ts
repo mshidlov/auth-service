@@ -59,8 +59,8 @@ export class UserController {
         action: 'delete',
     }])
     async deleteUser(
-        @JwtPayload() jwtPayload: JwtPayloadDto,
-        @IntParam('user-id') userId:number):Promise<void>{
+        @JwtPayload() _jwtPayload: JwtPayloadDto,
+        @IntParam('user-id') _userId:number):Promise<void>{
         throw new NotImplementedException("Delete user is not implemented");
     }
 }
