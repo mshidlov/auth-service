@@ -2,40 +2,43 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-General-purpose authentication server: NestJS 10 REST API, Prisma 5 on MySQL, Passport (JWT + Google OAuth2). Node 20 (CI uses 20.x).
+General-purpose authentication server: NestJS 12 REST API (Express 5), Prisma 7 on MySQL (through the `@prisma/adapter-mariadb` driver adapter), Passport (JWT + Google OAuth2). Node 24 (`engines` requires >= 24.15; CI uses 24.x). The app itself is still CommonJS; Nest 12 packages are ESM-only and are loaded through Node's `require(esm)`.
 
 ## Commands
 
 ```bash
 npm ci
-npm run db:generate          # prisma generate — rerun after editing prisma/schema.prisma
+npm run db:generate          # prisma generate -> src/generated/prisma (gitignored); run after a fresh install and after editing prisma/schema.prisma
 npm run db:migrate           # prisma migrate dev (needs a reachable MySQL in DATABASE_URL)
-npm run build                # nest build -> dist/
+npm run build                # prisma generate (prebuild hook) + nest build -> dist/
 npm run start:dev            # watch mode; listens on fixed port 8080
 npm run lint                 # eslint --fix  (REWRITES files)
 npm run format               # prettier --write (REWRITES files)
-npm test                     # jest, rootDir=src, matches *.spec.ts
-npx jest src/path/to/file.spec.ts -t "test name" --reporters=default   # single test
-npm run test:e2e             # jest --config test/jest-e2e.json
+npm test                     # jest (run as node --experimental-vm-modules ...), rootDir=src, matches *.spec.ts
+npm test -- src/path/to/file.spec.ts -t "test name" --reporters=default   # single test
+npm run test:e2e             # same, with --config test/jest-e2e.json
 ```
 
 State of these commands as of writing (verified):
 
 - **Build** passes.
-- **Unit tests**: there are no `*.spec.ts` files, so `npm test` exits 1 ("No tests found"). `@automock/jest` is the installed mocking helper. The jest config uses `jest-html-reporters` with `openReport: true`, which opens a browser after every run — pass `--reporters=default` locally. The `html-report/` output is what CI publishes to GitHub Pages.
+- **Unit tests**: `src/auth/auth.util.spec.ts` (password hashing) and `src/data-access/database-url.spec.ts` (`DATABASE_URL` parsing) are the only specs so far; `npm test` passes. `@suites/unit` (with `@suites/doubles.jest` and `@suites/di.nestjs`; the successor of Automock) is the installed mocking helper. Jest can only `require()` the ESM-only Nest 12 packages on Node >= 24.9 **with** `--experimental-vm-modules`, which is why the test scripts call `node --experimental-vm-modules node_modules/jest/bin/jest.js`; a bare `npx jest` fails with "Must use import to load ES Module". The jest config uses `jest-html-reporters` with `openReport: true`, which opens a browser after every run — pass `--reporters=default` locally. The `html-report/` output is what CI publishes to GitHub Pages.
 - **E2E**: `test/app.e2e-spec.ts` is untouched Nest boilerplate (expects `GET /` → `Hello World!`, a route that doesn't exist) and boots the full `AppModule`, so it needs all env vars and a database.
-- **Lint/format**: most of `src/` is not Prettier-formatted (4-space indent, double quotes vs. the configured `singleQuote` + `trailingComma: all`). `npm run lint` / `npm run format` will rewrite ~55 files. To keep diffs focused, check without writing (`npx eslint "{src,test}/**/*.ts"`, `npx prettier --check <files>`) and format only files you touch. On a Windows checkout with `core.autocrlf=true`, Prettier additionally flags every line for CRLF.
+- **Lint/format**: most of `src/` is not Prettier-formatted (4-space indent, double quotes vs. the configured `singleQuote` + `trailingComma: all`). `npm run lint` / `npm run format` will rewrite ~55 files. After its auto-fix pass `npm run lint` exits clean; parameters that are intentionally unused are prefixed with `_` (`argsIgnorePattern`). To keep diffs focused, check without writing (`npx eslint "{src,test}/**/*.ts"`, `npx prettier --check <files>`) and format only files you touch. On a Windows checkout with `core.autocrlf=true`, Prettier additionally flags every line for CRLF.
 - **Docker**: `Dockerfile` does `COPY /resorces ./resorces`, but no such directory exists in the repo, so `docker build` fails until that is resolved.
+
+- **Overrides**: `overrides` in `package.json` force patched `glob`, `minimatch`, `effect` and `mysql2` under the dev tooling (Jest, Nest CLI, Prisma CLI) so `npm audit` stays clean. Drop an entry once the tool depends on a fixed version itself.
+- **Held back**: `typescript` stays on 6.x (ts-jest, typescript-eslint, `@nestjs/swagger` and `@nestjs/schematics` do not accept 7 yet), which also keeps `ts-loader` on 9.x. `prisma`'s `latest` dist-tag is an 8.0 release candidate; keep `prisma` on the same version as `@prisma/client`.
 
 CI (`.github/workflows/code-validation.yaml`, on PRs): `npm ci` → build → test → lint → format.
 
 ## Runtime configuration
 
-There is no `ConfigModule.forRoot()` and no dotenv: the app does **not** load `.env`. Variables must be in the real process environment (`ConfigService.get` falls back to `process.env`; `JwtModule.register` and `JwtStrategy` read `process.env` directly at import time). The Prisma CLI does read `.env` on its own.
+There is no `ConfigModule.forRoot()` and no dotenv: the app does **not** load `.env`. Variables must be in the real process environment (`ConfigService.get` falls back to `process.env`; `JwtModule.register` and `JwtStrategy` read `process.env` directly at import time). The Prisma CLI reads its connection URL from `prisma.config.ts`, which loads `.env` with `process.loadEnvFile()` (Prisma 7 no longer does that itself).
 
 | Variable | Used by | Notes |
 | --- | --- | --- |
-| `DATABASE_URL` | `PrismaService` | Must look like `mysql://user:password@host:port/db`. The constructor splits on `:` to extract the password and URI-encodes it, so supply the raw password; boot crashes if unset. |
+| `DATABASE_URL` | `PrismaService` | Must look like `mysql://user:password@host:port/db`. `src/data-access/database-url.ts` turns it into `PrismaMariaDb` driver options. The password is passed raw (not percent-decoded) and may contain `:` and `@`, but not `/`, `?` or `#`. Query parameters use Prisma's names: `connection_limit`, `connect_timeout`, `pool_timeout`, `socket_timeout`, `socket`, and for TLS `sslaccept` (`strict` / `accept_invalid_certs`), `sslcert` (CA), `sslidentity` + `sslpassword` (PKCS#12); relative certificate paths resolve against `./prisma`. Any other parameter fails the boot instead of being ignored. Boot crashes if unset, and `onModuleInit` runs `SELECT 1` so an unreachable database also fails the boot. |
 | `JWT_SECRET`, `JWT_EXPIRES_IN` | `AuthenticationConf`, `TokenService`, `JwtStrategy` | Boot crashes if `JWT_SECRET` is unset (`hideSecretKey`). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL` | `GoogleStrategy` | Required at boot even if Google login is unused. |
 | `SSO_LOGIN_SUCCESS_REDIRECT_URL`, `SSO_ERROR_PAGE_URL` | Google redirect handler | |
@@ -78,7 +81,7 @@ Each feature directory follows `*.controller.ts` → `*.service.ts` → `*.repos
 
 ### Data model (`prisma/schema.prisma`)
 
-- Model names are lowercase snake_case (`user`, `user_email`, `refresh_token`, `single_sign_on`, `role_permission`, …), so Prisma types and delegates are too (`prisma.user_email`, `import { user } from '@prisma/client'`).
+- Model names are lowercase snake_case (`user`, `user_email`, `refresh_token`, `single_sign_on`, `role_permission`, …), so Prisma types and delegates are too (`prisma.user_email`, `import { user } from '../generated/prisma/client'` — the client is generated into `src/generated/prisma`, not into `node_modules`).
 - Every id is `BigInt`. JSON cannot serialize BigInt and JWT claims are numbers, so services convert with `Number(...)` on the way out and repositories with `BigInt(...)` on the way in.
 - Tenancy/RBAC: `account` owns `user`s and `role`s; `user_role` joins users to roles; `role_permission` joins roles to global `permission` rows (`resource` + `privilege` enum `C|R|U|D`).
 - `password_history` has no relation or autoincrement; rows are copied from `password` when it is replaced.

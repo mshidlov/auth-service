@@ -47,9 +47,7 @@ export class TokenService {
         }
     }
 
-    verify(token: string, options?:{
-
-    }):Promise<Jwt> {
+    verify(token: string, options?: object):Promise<Jwt> {
         return new Promise((resolve, reject) => jwt.verify(token, this.options.secretKey, {
             complete: true,
             ...(options || {}),
@@ -63,9 +61,7 @@ export class TokenService {
         }))
     }
 
-    decode(token: string, options?:{
-
-    }):Promise<Jwt> {
+    decode(token: string, options?: object):Promise<Jwt> {
         return new Promise((resolve, reject) => {
             jwt.verify(token,this.options.secretKey,{
                 complete: true,
@@ -91,7 +87,7 @@ export class TokenService {
             jwt.sign(payload, this.options.secretKey,{
                 expiresIn: this.options.expiresIn,
                 ...(options || {}),
-            },
+            } as jwt.SignOptions,
             (error, encoded) => {
                 if(error){
                     reject(error)

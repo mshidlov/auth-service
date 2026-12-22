@@ -1,6 +1,6 @@
 import {Injectable} from "@nestjs/common";
 import {PrismaService} from "../data-access";
-import {user} from "@prisma/client";
+import {user} from "../generated/prisma/client";
 
 @Injectable()
 export class UserRepository{

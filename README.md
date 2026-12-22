@@ -24,7 +24,7 @@ Ready to launch? Follow these steps to get the server running on your machine.
 
 ### 📋 Prerequisites
 
-- Node.js
+- Node.js 24.15 or newer
 - NestJS
 - PrismaJS
 
@@ -40,7 +40,12 @@ Ready to launch? Follow these steps to get the server running on your machine.
     npm install
     ```
 
-3. Fire up the server
+3. Generate the Prisma client
+    ```bash
+    npm run db:generate
+    ```
+
+4. Fire up the server
     ```bash
     npm run start
     ```

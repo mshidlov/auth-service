@@ -1,4 +1,4 @@
-ARG NODE_DOCKER_IMAGE_TAG=20-alpine3.17
+ARG NODE_DOCKER_IMAGE_TAG=24-alpine
 
 # Stage 1: Install dependencies only when needed
 FROM node:${NODE_DOCKER_IMAGE_TAG} AS deps
@@ -11,6 +11,7 @@ FROM node:${NODE_DOCKER_IMAGE_TAG} AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY *.json ./
+COPY prisma.config.ts ./
 COPY /src ./src
 COPY /prisma ./prisma
 COPY /resorces ./resorces
@@ -29,6 +30,7 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/*.json ./
+COPY --from=build /app/prisma.config.ts ./
 
 # Expose the port the app runs on
 EXPOSE 8080

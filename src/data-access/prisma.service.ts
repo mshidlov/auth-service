@@ -1,27 +1,20 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-import {Prisma} from ".prisma/client";
-import * as process from "node:process";
+import { PrismaMariaDb } from '@prisma/adapter-mariadb';
+import { PrismaClient } from '../generated/prisma/client';
+import * as process from 'node:process';
+import { parseDatabaseUrl } from './database-url';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit {
-
-
   constructor() {
-    const url = process.env.DATABASE_URL
-    const password = url.split(":")[2].split("@")[0]
-    const confidential = url.replace(password, "*****")
-    const updated = url.replace(password, encodeURI(password))
-    console.log(`Connecting to ${confidential}`)
-    super({
-      datasources: {
-        db: {
-          url: updated,
-        },
-      },
-    });
+    const { config, masked } = parseDatabaseUrl(process.env.DATABASE_URL);
+    console.log(`Connecting to ${masked}`);
+    super({ adapter: new PrismaMariaDb(config) });
   }
+
   async onModuleInit() {
     await this.$connect();
+    // The driver adapter connects lazily, so run a query to keep failing at boot when the DB is unreachable.
+    await this.$queryRaw`SELECT 1`;
   }
 }
