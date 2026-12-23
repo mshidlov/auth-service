@@ -1,0 +1,2 @@
+# Check text files out with LF everywhere, so Prettier (endOfLine: lf) agrees on Windows too.
+* text=auto eol=lf

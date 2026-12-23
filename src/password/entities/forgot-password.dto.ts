@@ -1,11 +1,11 @@
-import {IsEmail} from "class-validator";
-import {ApiProperty} from "@nestjs/swagger";
+import { IsEmail } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
 
 export class ForgotPasswordDto {
-    @IsEmail()
-    @ApiProperty({
-        type: String,
-        example: 'example@example.com'
-    })
-    email: string;
+  @IsEmail()
+  @ApiProperty({
+    type: String,
+    example: 'example@example.com',
+  })
+  email: string;
 }

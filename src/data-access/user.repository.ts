@@ -1,5 +1,5 @@
-import {Injectable, Logger} from '@nestjs/common';
-import {PrismaService} from './prisma.service';
+import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from './prisma.service';
 import {
   account,
   password,
@@ -115,19 +115,19 @@ export class UserRepository {
   }
 
   private createUser(
-      prisma: transaction,
-      username: string,
-      salt: string,
-      password: string,
-      iterations: number,
-      pepperVersion: string,
+    prisma: transaction,
+    username: string,
+    salt: string,
+    password: string,
+    iterations: number,
+    pepperVersion: string,
   ): Promise<
-      user & {
-    account: account;
-    refreshToken: refresh_token;
-    password: password;
-    user_email: user_email[];
-  }
+    user & {
+      account: account;
+      refreshToken: refresh_token;
+      password: password;
+      user_email: user_email[];
+    }
   > {
     return prisma.user.create({
       data: {
@@ -159,11 +159,11 @@ export class UserRepository {
   }
 
   createAccount(
-      username: string,
-      salt: string,
-      password: string,
-      iterations: number,
-      pepperVersion: string,
+    username: string,
+    salt: string,
+    password: string,
+    iterations: number,
+    pepperVersion: string,
   ): Promise<{
     user: user & {
       account: account;
@@ -176,19 +176,19 @@ export class UserRepository {
   }> {
     return this.prisma.$transaction(async (prisma) => {
       const user = await this.createUser(
-          prisma,
-          username,
-          salt,
-          password,
-          iterations,
-          pepperVersion,
+        prisma,
+        username,
+        salt,
+        password,
+        iterations,
+        pepperVersion,
       );
       const permissions = await this.getPermissions(prisma);
       const userRole = await this.createAccountOwnerRole(
-          prisma,
-          user.id,
-          user.accountId,
-          permissions,
+        prisma,
+        user.id,
+        user.accountId,
+        permissions,
       );
       return {
         user,
@@ -248,9 +248,7 @@ export class UserRepository {
   }
 
   async transaction<T>(
-    fn: (
-      connection: Prisma.TransactionClient,
-    ) => Promise<T>,
+    fn: (connection: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
     return this.prisma.$transaction(async (tx) => await fn(tx));
   }
@@ -411,7 +409,10 @@ export class UserRepository {
     });
   }
 
-  async findBySSOId(id: string, single_sign_on_origin:single_sign_on_origin): Promise<user & {account:account,refreshToken:refresh_token}> {
+  async findBySSOId(
+    id: string,
+    single_sign_on_origin: single_sign_on_origin,
+  ): Promise<user & { account: account; refreshToken: refresh_token }> {
     return this.prisma.user.findFirst({
       where: {
         third_party_auth: {
@@ -424,16 +425,21 @@ export class UserRepository {
       include: {
         account: true,
         refreshToken: true,
-      }
+      },
     });
-
   }
 
-  async createNewSSOUser(single_sign_id: string, single_sign_on_origin:single_sign_on_origin, emaill:string, firstName: string, lastName: string): Promise<{
-    user: user & { account:account,refreshToken:refresh_token }
-    permissions: permission[]
-    userRole: user_role & { role: role }
-  }>{
+  async createNewSSOUser(
+    single_sign_id: string,
+    single_sign_on_origin: single_sign_on_origin,
+    emaill: string,
+    firstName: string,
+    lastName: string,
+  ): Promise<{
+    user: user & { account: account; refreshToken: refresh_token };
+    permissions: permission[];
+    userRole: user_role & { role: role };
+  }> {
     return this.prisma.$transaction(async (connection) => {
       const user = await connection.user.create({
         data: {
@@ -467,18 +473,18 @@ export class UserRepository {
         },
       });
 
-        const permissions = await this.getPermissions(connection);
-        const userRole = await this.createAccountOwnerRole(
-            connection,
-            user.id,
-            user.accountId,
-            permissions,
-        );
-        return {
-          user,
-          permissions,
-          userRole,
-        };
+      const permissions = await this.getPermissions(connection);
+      const userRole = await this.createAccountOwnerRole(
+        connection,
+        user.id,
+        user.accountId,
+        permissions,
+      );
+      return {
+        user,
+        permissions,
+        userRole,
+      };
     });
   }
 }

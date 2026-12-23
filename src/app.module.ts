@@ -1,16 +1,16 @@
 import { Module } from '@nestjs/common';
-import {UserModule} from "./user";
-import {PassportModule} from "@nestjs/passport";
-import {JwtModule, JwtSignOptions} from "@nestjs/jwt";
+import { UserModule } from './user';
+import { PassportModule } from '@nestjs/passport';
+import { JwtModule, JwtSignOptions } from '@nestjs/jwt';
 
-import {Reflector} from "@nestjs/core";
-import * as process from "node:process";
-import {AuthenticationModule} from "./auth/authentication.module";
-import {GoogleStrategy, JwtStrategy} from "./auth/strategies";
-import {JwtGuard} from "./auth/guards";
-import {DataAccessModule} from "./data-access/data-access.module";
-import {GlobalConfigurationsModule} from "./global-configurations.module";
-import {AuthOptions} from "./auth/entities/auth-options.dto";
+import { Reflector } from '@nestjs/core';
+import * as process from 'node:process';
+import { AuthenticationModule } from './auth/authentication.module';
+import { GoogleStrategy, JwtStrategy } from './auth/strategies';
+import { JwtGuard } from './auth/guards';
+import { DataAccessModule } from './data-access/data-access.module';
+import { GlobalConfigurationsModule } from './global-configurations.module';
+import { AuthOptions } from './auth/entities/auth-options.dto';
 @Module({
   imports: [
     GlobalConfigurationsModule,
@@ -24,8 +24,14 @@ import {AuthOptions} from "./auth/entities/auth-options.dto";
       },
     }),
     AuthenticationModule,
-    UserModule],
-    providers: [JwtStrategy, GoogleStrategy,Reflector,JwtGuard,    {
+    UserModule,
+  ],
+  providers: [
+    JwtStrategy,
+    GoogleStrategy,
+    Reflector,
+    JwtGuard,
+    {
       provide: AuthOptions,
       useValue: {
         saltLength: 64,
@@ -36,6 +42,7 @@ import {AuthOptions} from "./auth/entities/auth-options.dto";
         pepper: '',
         pepperVersion: 1,
       },
-    },],
+    },
+  ],
 })
 export class AppModule {}
