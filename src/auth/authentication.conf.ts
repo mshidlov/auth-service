@@ -1,6 +1,9 @@
 import {Injectable, Logger} from "@nestjs/common";
 import {ConfigService} from "@nestjs/config";
 
+// HS256 needs a key at least as long as its 256-bit output (RFC 7518, 3.2)
+const MIN_JWT_SECRET_BYTES = 32;
+
 @Injectable()
 export class AuthenticationConf {
     private readonly logger = new Logger(AuthenticationConf.name);
@@ -18,6 +21,9 @@ export class AuthenticationConf {
         this.logger.log(`loading authentication config: `);
         this.jwt_secret = configService.get('JWT_SECRET');
         this.logger.log(`            JWT_SECRET = ${this.hideSecretKey('JWT_SECRET', this.jwt_secret)}`);
+        if (Buffer.byteLength(this.jwt_secret) < MIN_JWT_SECRET_BYTES) {
+            throw new Error(`JWT_SECRET must be at least ${MIN_JWT_SECRET_BYTES} bytes long`);
+        }
         this.jwt_expire_in = configService.get('JWT_EXPIRES_IN');
         this.logger.log(`            JWT_EXPIRES_IN = ${this.jwt_expire_in}`);
         this.google_client_id = configService.get('GOOGLE_CLIENT_ID');

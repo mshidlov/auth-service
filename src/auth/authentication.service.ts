@@ -1,7 +1,9 @@
 import {ForbiddenException, Injectable, Logger, UnauthorizedException} from "@nestjs/common";
 import {JwtPayloadDto, LoginRequest, LoginResponse, PermissionsDto, PrivilegeEnum, SsoPayloadDto} from "./entities";
 import {AuthUtils} from "./auth.util";
-import {TokenService} from "./token.service";
+import {Jwt, TokenService} from "./token.service";
+import {TokenPurpose} from "./token-purpose";
+import {parseAccessTokenPayload} from "./access-token-payload";
 import {AuthenticationRepository} from "./authentication.repository";
 import {
     password,
@@ -60,7 +62,7 @@ export class AuthenticationService {
             permissions: this.convertPermissionsToPermissionsDto(
                 permissionsAndRoles.permissions,
             ),
-        });
+        }, TokenPurpose.ACCESS);
         return {
             access_token: JWT,
             refresh_token: refreshToken.token,
@@ -149,11 +151,13 @@ export class AuthenticationService {
     }
 
     private async tokenPayload(jwt: string): Promise<JwtPayloadDto> {
-        const decoded = await this.tokenService.decode(jwt)
-        if (!decoded || !decoded.payload) {
+        let decoded: Jwt;
+        try {
+            decoded = await this.tokenService.decode(jwt, TokenPurpose.ACCESS);
+        } catch {
             throw new UnauthorizedException('Invalid token provided.');
         }
-        return JSON.parse(JSON.stringify(decoded.payload))
+        return parseAccessTokenPayload(decoded?.payload);
     }
 
     private extractJwtTokenFromHeader(authorization: string): string {
@@ -204,7 +208,7 @@ export class AuthenticationService {
                 account: tokenPayLoad.account,
                 roles: tokenPayLoad.roles,
                 permissions: tokenPayLoad.permissions,
-            }),
+            }, TokenPurpose.ACCESS),
             refresh_token: refresh_token,
         };
     }
@@ -268,7 +272,7 @@ export class AuthenticationService {
             account,
             roles,
             permissions: permissionsDto,
-        })
+        }, TokenPurpose.ACCESS)
     }
 
     private async loginSsoUser(ssoUser: user & { refreshToken: refresh_token }): Promise<LoginResponse> {
