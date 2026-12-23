@@ -304,9 +304,6 @@
     }
   },
   "src/data-access/prisma.service.ts": {
-    "local/has-spec": {
-      "count": 1
-    },
     "no-console": {
       "count": 1
     }
@@ -446,9 +443,6 @@
   },
   "src/password/entities/reset-password.dto.ts": {
     "local/entity-exported": {
-      "count": 1
-    },
-    "local/import-via-index": {
       "count": 1
     }
   },

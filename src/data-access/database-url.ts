@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import * as tls from 'node:tls';
 
 /**
  * Connection settings for the MariaDB driver behind `@prisma/adapter-mariadb`,
@@ -19,7 +20,8 @@ export interface DatabaseConnectionConfig {
   allowPublicKeyRetrieval: boolean;
   ssl?: {
     rejectUnauthorized: boolean;
-    ca?: Buffer;
+    ca?: Buffer | string[];
+    checkServerIdentity?: typeof tls.checkServerIdentity;
     pfx?: Buffer;
     passphrase?: string;
   };
@@ -155,8 +157,20 @@ export function parseDatabaseUrl(
       isAbsolute(path) ? path : resolve(baseDir, path);
 
     config.ssl = { rejectUnauthorized: accept === 'strict' };
+    // Over TLS the driver sends the password inside the encrypted connection and
+    // never needs the server's RSA key, so do not accept one.
+    config.allowPublicKeyRetrieval = !config.ssl.rejectUnauthorized;
     if (params.get('sslcert')) {
       config.ssl.ca = readFile(toPath(params.get('sslcert')));
+    }
+    if (config.ssl.rejectUnauthorized) {
+      // Without a CA list the driver can postpone the certificate check until
+      // after login, so pass Node's default list explicitly.
+      config.ssl.ca ??= tls.getCACertificates('default');
+      // The driver does not tell Node which host it connects to; without this
+      // the certificate of an IP address would be checked against "localhost".
+      config.ssl.checkServerIdentity = (_name, cert) =>
+        tls.checkServerIdentity(config.host, cert);
     }
     if (params.get('sslidentity')) {
       config.ssl.pfx = readFile(toPath(params.get('sslidentity')));
