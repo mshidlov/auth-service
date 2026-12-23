@@ -12,7 +12,7 @@ npm run db:generate          # prisma generate -> src/generated/prisma (gitignor
 npm run db:migrate           # prisma migrate dev (needs a reachable MySQL in DATABASE_URL)
 npm run build                # prisma generate (prebuild hook) + nest build -> dist/
 npm run start:dev            # watch mode; listens on fixed port 8080
-npm run lint                 # eslint, check only; fails on anything not in eslint-suppressions.json
+npm run lint                 # eslint, check only; needs db:generate first (it says so if the client is missing)
 npm run lint:fix             # eslint --fix  (REWRITES files)
 npm run test:lint-rules      # tests for the project's own rules in eslint-rules/
 npm run format               # prettier --write (REWRITES files)
@@ -27,7 +27,7 @@ State of these commands as of writing (verified):
 - **Build** passes.
 - **Unit tests**: specs sit next to the code they cover (`src/**/*.spec.ts`); `npm test` passes. `@suites/unit` (with `@suites/doubles.jest` and `@suites/di.nestjs`; the successor of Automock) is the installed mocking helper. Jest can only `require()` the ESM-only Nest 12 packages on Node >= 24.9 **with** `--experimental-vm-modules`, which is why the test scripts call `node --experimental-vm-modules node_modules/jest/bin/jest.js`; a bare `npx jest` fails with "Must use import to load ES Module". The jest config uses `jest-html-reporters` with `openReport: true`, which opens a browser after every run — pass `--reporters=default` locally. The `html-report/` output is what CI publishes to GitHub Pages.
 - **E2E**: `test/app.e2e-spec.ts` is untouched Nest boilerplate (expects `GET /` → `Hello World!`, a route that doesn't exist) and boots the full `AppModule`, so it needs all env vars and a database.
-- **Lint/format**: both pass. The project's conventions are ESLint rules (`eslint-rules/config.js`, custom ones under `local/`). Violations that predate the rules are counted in `eslint-suppressions.json`; after fixing some, run `npm run lint -- --prune-suppressions`. Do not add entries for new code.
+- **Lint/format**: both pass. The project's conventions are ESLint rules (`eslint-rules/config.js`, custom ones under `local/`). Violations that predate the rules are counted per file and rule in `eslint-suppressions.json`: lint fails when a file exceeds its count, so replacing an old violation with a new one of the same rule goes unnoticed. After fixing some, run `npm run lint -- --prune-suppressions`. Do not add entries for new code.
 - **Docker**: `Dockerfile` does `COPY /resorces ./resorces`, but no such directory exists in the repo, so `docker build` fails until that is resolved.
 
 - **Overrides**: `overrides` in `package.json` force patched `glob`, `minimatch`, `effect` and `mysql2` under the dev tooling (Jest, Nest CLI, Prisma CLI) so `npm audit` stays clean. Drop an entry once the tool depends on a fixed version itself.
@@ -59,7 +59,7 @@ There is no `ConfigModule.forRoot()` and no dotenv: the app does **not** load `.
 
 ### Feature layout
 
-Each feature directory follows `*.controller.ts` → `*.service.ts` → `*.repository.ts`, with `entities/` holding request/response DTOs (class-validator + `@nestjs/swagger` decorators) and `*.conf.ts` / `*.config.ts` wrapping `ConfigService`. Repositories are the only layer that talks to Prisma. Controllers log attempt/success/failure around each service call and rethrow. Never log tokens, secrets or submitted usernames. `main.ts` installs `SingleLineLogger` (`src/logging`), which escapes control characters in messages; `console.*` bypasses it, so log through Nest's `Logger`.
+Each feature directory follows `*.controller.ts` → `*.service.ts` → `*.repository.ts`, with `entities/` holding request/response DTOs (class-validator + `@nestjs/swagger` decorators) and `*.config.ts` wrapping `ConfigService` (`authentication.conf.ts` is an older name that lint rejects for new files). Repositories are the only layer that talks to Prisma. Controllers log attempt/success/failure around each service call and rethrow. Never log tokens, secrets or submitted usernames. `main.ts` installs `SingleLineLogger` (`src/logging`), which escapes control characters in messages; `console.*` bypasses it, so log through Nest's `Logger`.
 
 `PrismaService` is provided globally by `DataAccessModule`, but `AuthenticationModule` and `UserModule` also list it in their own `providers`, creating extra client instances. `AuthOptions` is likewise provided as an identical literal in both `AppModule` and `AuthenticationModule` — change both.
 

@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const ts = require('typescript');
 const { decoratorName, toPosix } = require('./ast');
 
 const rule = (description, create) => ({
@@ -14,14 +15,20 @@ const FIRST_LINE = { line: 1, column: 0 };
 
 const ROLES = [
   'config',
+  'constants',
   'controller',
   'decorator',
   'dto',
   'enum',
   'exception',
+  'filter',
   'guard',
+  'interceptor',
+  'interface',
   'logger',
+  'middleware',
   'module',
+  'pipe',
   'repository',
   'service',
   'store',
@@ -30,11 +37,12 @@ const ROLES = [
   'util',
 ];
 const CLASS_ROLES =
-  /(Config|Controller|Dto|Exception|Guard|Module|Repository|Service|Strategy)$/;
+  /(Config|Controller|Dto|Exception|Filter|Guard|Interceptor|Middleware|Module|Pipe|Repository|Service|Strategy)$/;
 
 const fileNaming = rule(
   'Files are named <feature>.<role>.ts and hold the class of that role',
   (context) => {
+    if (context.filename.endsWith('.d.ts')) return {};
     const name = path.basename(context.filename, '.ts');
     const [base, role, ...rest] = name.split('.');
     return {
@@ -118,34 +126,105 @@ const importViaIndex = rule(
   },
 );
 
-/** Files reachable from app.module.ts by relative imports. */
-function reachableFiles(entry) {
+const parse = (file) =>
+  ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true);
+
+const resolveImport = (from, source) => {
+  const target = path.resolve(path.dirname(from), source);
+  return [`${target}.ts`, path.join(target, 'index.ts')].find((it) =>
+    fs.existsSync(it),
+  );
+};
+
+/** The file that declares `name`, following re-exports from `file`. */
+function declaringFile(file, name, seen = new Set()) {
+  if (!file || seen.has(file)) return undefined;
+  seen.add(file);
+  const { statements } = parse(file);
+  if (statements.some((it) => it.name?.text === name)) return file;
+  for (const it of statements) {
+    if (!ts.isExportDeclaration(it) || !it.moduleSpecifier) continue;
+    const named = it.exportClause?.elements;
+    const match = named?.find((element) => element.name.text === name);
+    if (named && !match) continue;
+    const found = declaringFile(
+      resolveImport(file, it.moduleSpecifier.text),
+      match?.propertyName?.text ?? name,
+      seen,
+    );
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** Files of the classes that a module lists under imports or controllers. */
+function registeredFiles(file) {
+  const sourceFile = parse(file);
+  const imported = new Map();
+  const variables = new Map();
+  const lists = [];
+  const collect = (node) => {
+    if (ts.isImportDeclaration(node)) {
+      for (const it of node.importClause?.namedBindings?.elements ?? []) {
+        imported.set(it.name.text, {
+          source: node.moduleSpecifier.text,
+          name: (it.propertyName ?? it.name).text,
+        });
+      }
+    }
+    if (ts.isVariableDeclaration(node) && node.initializer) {
+      variables.set(node.name.getText(), node.initializer);
+    }
+    if (
+      ts.isPropertyAssignment(node) &&
+      ['imports', 'controllers'].includes(node.name.getText())
+    ) {
+      lists.push(node.initializer);
+    }
+    ts.forEachChild(node, collect);
+  };
+  collect(sourceFile);
+
+  const files = [];
+  const visited = new Set();
+  const visit = (node) => {
+    if (ts.isIdentifier(node) && !visited.has(node.text)) {
+      visited.add(node.text);
+      const { source, name } = imported.get(node.text) ?? {};
+      if (source?.startsWith('.')) {
+        files.push(declaringFile(resolveImport(file, source), name));
+      }
+      if (variables.has(node.text)) visit(variables.get(node.text));
+    }
+    ts.forEachChild(node, visit);
+  };
+  lists.forEach(visit);
+  return files.filter(Boolean);
+}
+
+/** Module and controller files registered in app.module.ts, transitively. */
+function wiredFiles(entry) {
   const seen = new Set();
   const queue = [entry];
   while (queue.length) {
     const file = queue.pop();
     if (seen.has(file) || !fs.existsSync(file)) continue;
     seen.add(file);
-    for (const [, source] of read(file).matchAll(
-      /from\s+['"](\.[^'"]*)['"]/g,
-    )) {
-      const target = path.resolve(path.dirname(file), source);
-      queue.push(`${target}.ts`, path.join(target, 'index.ts'));
-    }
+    if (file.endsWith('.module.ts')) queue.push(...registeredFiles(file));
   }
   return seen;
 }
 
 const wiredToApp = rule(
-  'Controllers and modules are reachable from AppModule',
+  'Controllers and modules are registered in AppModule, directly or through other modules',
   (context) => ({
     Program() {
       const entry = path.join(context.cwd, 'src', 'app.module.ts');
-      if (!reachableFiles(entry).has(path.normalize(context.filename))) {
+      if (!wiredFiles(entry).has(path.normalize(context.filename))) {
         context.report({
           loc: FIRST_LINE,
           message:
-            'Not reachable from AppModule, so its routes are not served; register it in a module that AppModule imports.',
+            'Not registered in AppModule, so its routes are not served; list it in the imports or controllers of a module that AppModule imports.',
         });
       }
     },

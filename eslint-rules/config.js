@@ -1,3 +1,5 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const tsPlugin = require('@typescript-eslint/eslint-plugin');
 const local = {
   meta: { name: 'auth-service-conventions' },
@@ -29,7 +31,7 @@ const plainError = {
 };
 const conflictStatus = {
   selector:
-    "ThrowStatement > NewExpression[callee.name=/Exception$/][callee.name!='ConflictException'] :matches(Literal[value=/already|taken|exists/i], TemplateElement[value.raw=/already|taken|exists/i])",
+    "ThrowStatement > NewExpression[callee.name=/Exception$/][callee.name!='ConflictException'] :matches(Literal[value=/already (exists?|registered|in use|taken)|is taken|duplicate/i], TemplateElement[value.raw=/already (exists?|registered|in use|taken)|is taken|duplicate/i])",
   message: 'Answer duplicates with ConflictException (409).',
 };
 const prismaErrorCode = {
@@ -73,7 +75,25 @@ const imports = (...patterns) => ({
   ],
 });
 
-module.exports = (rootDir) => [
+// These two names are part of the public API. Both naming options need the
+// filter: one that has it takes precedence over one that does not.
+const notPublicName = {
+  regex: '^(access_token|refresh_token)$',
+  match: false,
+};
+
+// Without the client its types are `any`: typed rules go silent, and ESLint
+// then suggests pruning suppressions that are still needed.
+function requirePrismaClient(rootDir) {
+  const client = path.join(rootDir, 'src/generated/prisma/client.ts');
+  if (!fs.existsSync(client)) {
+    throw new Error(
+      'The Prisma client is missing. Run "npm run db:generate" before linting.',
+    );
+  }
+}
+
+const conventions = (rootDir) => [
   ...tsPlugin.configs['flat/recommended'].map((config) => ({
     ...config,
     files: ['**/*.ts'],
@@ -118,8 +138,14 @@ module.exports = (rootDir) => [
           ],
           format: ['camelCase'],
           leadingUnderscore: 'allow',
-          // These two names are part of the public API.
-          filter: { regex: '^(access_token|refresh_token)$', match: false },
+          filter: notPublicName,
+        },
+        {
+          selector: 'classProperty',
+          modifiers: ['static', 'readonly'],
+          format: ['camelCase', 'UPPER_CASE'],
+          leadingUnderscore: 'allow',
+          filter: notPublicName,
         },
         { selector: 'typeLike', format: ['PascalCase'] },
       ],
@@ -241,3 +267,8 @@ module.exports = (rootDir) => [
     rules: { 'local/prisma-naming': 'error' },
   },
 ];
+
+module.exports = (rootDir) => {
+  requirePrismaClient(rootDir);
+  return conventions(rootDir);
+};

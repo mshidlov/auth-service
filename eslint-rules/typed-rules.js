@@ -76,10 +76,21 @@ const noPrismaRow = rule(
 const isOnly = (type, flag) =>
   (type.isUnion() ? type.types : [type]).every((it) => it.flags & flag);
 
+const PRISMA_CALL =
+  /^(find(Unique|First|Many)(OrThrow)?|create(Many)?|update(Many)?|upsert|delete(Many)?|count|aggregate|groupBy)$/;
+
 const idConversion = rule(
   'Ids are BigInt in repositories and Number in services',
   (context, services, checker) => {
     const inRepository = context.filename.endsWith('.repository.ts');
+    const enclosingCalls = (node) =>
+      context.sourceCode
+        .getAncestors(node)
+        .filter((it) => it.type === 'CallExpression');
+    const isPrismaCall = (call) =>
+      PRISMA_CALL.test(call.callee.property?.name ?? '');
+    const isRepositoryCall = (call) =>
+      /repo(sitory)?$/i.test(call.callee.object?.property?.name ?? '');
     return {
       'CallExpression ObjectExpression > Property'(node) {
         const type = checker.getTypeAtLocation(
@@ -88,14 +99,19 @@ const idConversion = rule(
         if (
           inRepository &&
           /^id$|Id$/.test(keyName(node) ?? '') &&
-          isOnly(type, ts.TypeFlags.NumberLike)
+          isOnly(type, ts.TypeFlags.NumberLike) &&
+          enclosingCalls(node).some(isPrismaCall)
         ) {
           context.report({
             node: node.value,
             message: 'Convert ids with BigInt(...) before they reach Prisma.',
           });
         }
-        if (!inRepository && isOnly(type, ts.TypeFlags.BigIntLike)) {
+        if (
+          !inRepository &&
+          isOnly(type, ts.TypeFlags.BigIntLike) &&
+          !enclosingCalls(node).some(isRepositoryCall)
+        ) {
           context.report({
             node: node.value,
             message: 'JSON cannot hold a BigInt; convert it with Number(...).',
@@ -127,7 +143,8 @@ function dtoProblems(checker, type, needsValidation, seen = new Set()) {
       return [];
     }
     if (ts.isMethodDeclaration(declaration)) return [];
-    if (!ts.isPropertyDeclaration(declaration)) {
+    const isGetter = ts.isGetAccessor(declaration);
+    if (!isGetter && !ts.isPropertyDeclaration(declaration)) {
       return [`${property.name} (declare it in a DTO class)`];
     }
     const sourceFile = declaration.getSourceFile();
@@ -139,20 +156,25 @@ function dtoProblems(checker, type, needsValidation, seen = new Set()) {
     const documented = decorators.some(
       (it) =>
         /^ApiProperty(Optional)?$/.test(it.expression.getText(sourceFile)) &&
-        ['type', 'example'].every((key) =>
-          it.arguments[0]?.properties?.some(
-            (entry) => entry.name?.text === key,
+        [/^(type|enum)$/, /^example$/].every((key) =>
+          it.arguments[0]?.properties?.some((entry) =>
+            key.test(entry.name?.text),
           ),
         ),
     );
     if (!documented) {
       problems.push(`${label} (@ApiProperty with type and example)`);
     }
-    const validators = importedFrom(sourceFile, 'class-validator');
+    // Anything else on a field is a validator, built in or the project's own.
+    const otherDecorators = [
+      ...importedFrom(sourceFile, '@nestjs/swagger'),
+      ...importedFrom(sourceFile, 'class-transformer'),
+    ];
     if (
       needsValidation &&
-      !decorators.some((it) =>
-        validators.includes(it.expression.getText(sourceFile)),
+      !isGetter &&
+      !decorators.some(
+        (it) => !otherDecorators.includes(it.expression.getText(sourceFile)),
       )
     ) {
       problems.push(`${label} (class-validator decorator)`);

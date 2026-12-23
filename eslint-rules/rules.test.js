@@ -13,17 +13,20 @@ const controller = (
   body,
   { guard = '@UseGuards(JwtGuard)', extra = '' } = {},
 ) => `
-import { Body, Controller, Delete, Get, Logger, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Logger, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { CatDto, UpdateCatDto, BareDto } from '../cat/entities';
 import { CatService } from '../cat/cat.service';
-declare const JwtGuard: any, JwtPayload: any, IntParam: any, Public: any, RequirePermissions: any;
+declare const Other: any, res: any, JwtGuard: any, JwtPayload: any, IntParam: any, Public: any, RequirePermissions: any;
 type Jwt = { id: number; account: number };
 ${extra}
 ${guard}
 @Controller('cat')
 export class XController {
   private readonly logger = new Logger(XController.name);
-  constructor(private readonly catService: CatService) {}
+  constructor(
+    private readonly catService: CatService,
+    private readonly configService?: any,
+  ) {}
   ${body}
 }`;
 
@@ -60,7 +63,7 @@ export class XRepository {
   ${body}
 }`;
 
-const base = {
+const base = () => ({
   'tsconfig.json': JSON.stringify({
     compilerOptions: {
       module: 'commonjs',
@@ -72,10 +75,30 @@ const base = {
     },
   }),
   'src/app.module.ts': `
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { CatModule } from './cat/cat.module';
-@Module({ imports: [CatModule] })
+import { DogModule as Dogs } from './dog';
+import { FoxModule } from './fox/fox.module';
+import { OwlModule } from './owl/owl.module';
+// import { MentionedController } from './${mentioned}';
+import type { MentionedController } from './${mentioned}';
+export type Mentioned = MentionedController;
+const optional = [OwlModule];
+@Module({ imports: [CatModule, Dogs.forRoot(), forwardRef(() => FoxModule), ...optional] })
 export class AppModule {}`,
+  // Registered through a barrel, forwardRef, a variable or a dynamic module.
+  'src/dog/index.ts': `export * from './dog.module';`,
+  'src/dog/dog.module.ts': `
+import { DogController } from './dog.controller';
+export class DogModule {
+  static forRoot() {
+    return { module: DogModule, controllers: [DogController] };
+  }
+}`,
+  'src/dog/dog.controller.ts': `export class DogController {}`,
+  'src/dog/dog.spec.ts': `import './dog.controller';`,
+  'src/fox/fox.module.ts': `export class FoxModule {}`,
+  'src/owl/owl.module.ts': `export class OwlModule {}`,
   'src/generated/prisma/client.ts': `
 export type user = { id: bigint; firstName: string };
 export class PrismaClient { user: any; cat: any; $transaction: any }
@@ -114,7 +137,9 @@ export class CatModule {}`,
     .replaceAll('XController', 'CatController')
     .replaceAll('../cat/', './')
     .replace(', BareDto', '')
-    .replace('Param, Post, ', ''),
+    .replace('Param, Post, ', '')
+    .replace('Query, ', '')
+    .replace('Other: any, res: any, ', ''),
   'src/cat/cat.service.ts': `
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { CatRepository } from './cat.repository';
@@ -181,7 +206,7 @@ export class BareDto {
 }`,
   'prisma/good.prisma':
     'model user_role {\n  userId BigInt\n}\nenum kind {\n  A_B\n}\n',
-};
+});
 
 /** [rule, file, code, expected part of the message] */
 const LOCAL = 'local/';
@@ -509,16 +534,508 @@ const violations = [
   ],
 ];
 
+// ---- Branches of the rules ------------------------------------------------
+// [rule, role, code, expected part of the message]; every entry becomes a file
+// <directory>/x.<role>.ts of its own.
+const log = (args) => service(`f(o: any, req: any, id: number) { ${args}; }`);
+const orElse = GET.replace(':id', 'b/:id');
+const noAccount = (from) => from.replace('jwt.account', 'jwt.id');
+const user = (args) =>
+  repository(`f(id: bigint, o: any) { return this.prisma.user.${args}; }`);
+const cat = (body) => repository(`async f(id: bigint, o: any) { ${body} }`);
+const CREATE = 'this.prisma.cat.create({})';
+const REMOVE = 'this.prisma.cat.delete({})';
+const dto = (fields, imports = '') => `
+import { ApiProperty } from '@nestjs/swagger';
+import { IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+${imports}
+declare const IsSlug: any;
+export class XDto {
+  ${fields}
+}`;
+// A controller cannot hold its own DTO file, so these declare it inline.
+const withBody = (fields, returns = 'void') =>
+  controller(
+    `@Post() async f(@Body() _dto: XDto): Promise<${returns}> { throw new Error('later'); }`,
+    { extra: dto(fields) },
+  );
+const NAME = `@ApiProperty({ type: String, example: 'a' }) @IsString() name: string;`;
+
+const branchViolations = [
+  // process.env: a later config block must not drop it for a role.
+  ...['controller', 'service', 'module', 'guard', 'dto'].map((role) => [
+    SYNTAX,
+    role,
+    `export const x = process.env.X;`,
+    'config.ts',
+  ]),
+  [
+    SYNTAX,
+    'controller',
+    `export const f = (e: any) => e.code === 'P2002';`,
+    'named',
+  ],
+  [IMPORTS, 'controller', `import 'src/cat/entities';`, 'relative'],
+  [IMPORTS, 'service', `import 'src/cat/entities';`, 'relative'],
+  [IMPORTS, 'repository', `import 'src/cat/entities';`, 'relative'],
+  [
+    IMPORTS,
+    'controller',
+    `import { user } from '../generated/prisma/client'; export type X = user;`,
+    'DTO',
+  ],
+  [
+    IMPORTS,
+    'module',
+    `import { PrismaService } from '../data-access'; export const x = PrismaService;`,
+    'Only repositories',
+  ],
+  [NAMING, 'util', `export class X { static some_name = 1; }`],
+
+  [
+    `${LOCAL}handler-logging`,
+    'controller',
+    controller(GET.replace(/this\.logger\.log\('\w+'\);/g, '')),
+    'log the attempt',
+  ],
+  [
+    `${LOCAL}handler-logging`,
+    'controller',
+    controller(GET.replace(`this.logger.error('failed');`, '')),
+    'log the failure',
+  ],
+  [
+    `${LOCAL}route-params`,
+    'controller',
+    controller(GET.replace(':id', 'x{/:cat-id}')),
+    'camelCase',
+  ],
+
+  [
+    `${LOCAL}guarded-routes`,
+    'controller',
+    controller(GET.replace('@Get', '@Put')),
+    '@RequirePermissions',
+  ],
+  [
+    `${LOCAL}guarded-routes`,
+    'controller',
+    controller(
+      GET.replace('@Get', '@Patch').replace(
+        'Controller,',
+        'Controller, Patch,',
+      ),
+    ),
+    '@RequirePermissions',
+  ],
+  [
+    `${LOCAL}guarded-routes`,
+    'controller',
+    controller(GET.replace('@Get', '@Delete')),
+    '@RequirePermissions',
+  ],
+
+  // A guard on the handler does not switch off the one on the controller.
+  [
+    `${LOCAL}account-scope`,
+    'controller',
+    controller(`@UseGuards(Other) ${noAccount(GET)}`),
+  ],
+  [
+    `${LOCAL}account-scope`,
+    'controller',
+    controller(`@UseGuards(JwtGuard) ${noAccount(GET)}`, { guard: '' }),
+  ],
+  // Mentioning the account is not passing it on.
+  [
+    `${LOCAL}account-scope`,
+    'controller',
+    controller(noAccount(GET).replace(`log('attempt')`, 'log(jwt.account)')),
+  ],
+  [
+    `${LOCAL}account-scope`,
+    'controller',
+    controller(
+      noAccount(GET)
+        .replace(`':id'`, '')
+        .replace(`@IntParam('id')`, `@Query('id')`),
+    ),
+  ],
+  [
+    `${LOCAL}account-scope`,
+    'controller',
+    controller(
+      noAccount(GET).replace(
+        `@IntParam('id') id: number`,
+        `@Param('id') id: string`,
+      ),
+    ),
+  ],
+
+  ...[
+    'Logger.log(o.email)',
+    'console.log(o.email)',
+    'this.logger.warn(o.username)',
+    'this.logger.log(o.userName)',
+    'this.logger.log(o.password)',
+    'this.logger.log(o.passwordHash)',
+    'this.logger.log(o.secretKey)',
+    'this.logger.log(o.apiKey)',
+    'this.logger.log(o.accessTokens)',
+    'this.logger.log(o.credentials)',
+    'this.logger.log(o.access_token)',
+    'this.logger.log(o.getToken())',
+    `this.logger.log(o.email.split('@')[0])`,
+    `this.logger.log(req.headers['authorization'])`,
+    'this.logger.log(req.headers.authorization)',
+    `this.logger.log(o['password'])`,
+    'this.logger.log(req.cookies)',
+    'this.logger.log(req.headers)',
+    'this.logger.log(req.body)',
+    'this.logger.log(req)',
+    'this.logger.log(o.loginDto)',
+    'this.logger.log({ x: o.email })',
+    `this.logger.log(id ? o.email : 'none')`,
+    `this.logger.log(id ? 'none' : o.email)`,
+    `this.logger.log(String(o.email))`,
+  ].map((it) => [`${LOCAL}no-sensitive-log`, 'service', log(it)]),
+
+  [
+    `${LOCAL}atomic-writes`,
+    'repository',
+    cat(
+      `await this.prisma.cat.updateMany({}); await this.prisma.cat.upsert({});`,
+    ),
+  ],
+  [
+    `${LOCAL}atomic-writes`,
+    'repository',
+    cat(
+      `await this.prisma.cat.createMany({}); await this.prisma.cat.deleteMany({});`,
+    ),
+  ],
+  [
+    `${LOCAL}atomic-writes`,
+    'repository',
+    cat(`if (id) { await this.prisma.cat.update({}); } await ${CREATE};`),
+  ],
+  [
+    `${LOCAL}atomic-writes`,
+    'repository',
+    cat(`await ${REMOVE}; if (id) return ${CREATE}; return null;`),
+  ],
+  [
+    `${LOCAL}atomic-writes`,
+    'repository',
+    cat(`return Promise.all([${CREATE}, ${REMOVE}]);`),
+  ],
+
+  ...['findUnique', 'findMany', 'count', 'update', 'updateMany'].map((it) => [
+    `${LOCAL}user-soft-delete`,
+    'repository',
+    user(`${it}({ where: { id } })`),
+  ]),
+  [`${LOCAL}user-soft-delete`, 'repository', user(`findMany()`)],
+  [
+    `${LOCAL}user-soft-delete`,
+    'repository',
+    user(`findFirst({ where: { OR: [{ id }, { isDeleted: false }] } })`),
+  ],
+
+  [
+    `${LOCAL}no-prisma-row`,
+    'service',
+    service(`async f(row: user) { return [row]; }`),
+  ],
+  [
+    `${LOCAL}dto-contract`,
+    'controller',
+    withBody(`@ApiProperty({ type: String }) @IsString() name: string;`),
+    'example',
+  ],
+  [
+    `${LOCAL}dto-contract`,
+    'controller',
+    withBody(`@ApiProperty({ example: 'a' }) @IsString() name: string;`),
+    '@ApiProperty',
+  ],
+  [
+    `${LOCAL}dto-contract`,
+    'controller',
+    withBody(`@ApiProperty({ type: String, example: 'a' }) name: string;`),
+    'class-validator',
+  ],
+  [
+    `${LOCAL}dto-contract`,
+    'controller',
+    withBody(
+      `@ApiProperty({ type: String, example: 'a' }) @Type(() => String) name: string;`,
+    ),
+    'class-validator',
+  ],
+  [
+    `${LOCAL}dto-contract`,
+    'controller',
+    controller(GET.replace('Promise<CatDto>', 'Promise<BareDto[]>')),
+    'BareDto.name',
+  ],
+
+  [`${LOCAL}file-naming`, 'util', `export class XPipe {}`, 'pipe.ts'],
+  // Only named in a comment, or in a type, by files that are wired.
+  [`${LOCAL}wired-to-app`, 'controller', `export class MentionedController {}`],
+].map(([rule, role, ...rest], index) => [
+  rule,
+  role === 'dto' ? `n${index}/entities/x.dto.ts` : `n${index}/x.${role}.ts`,
+  ...rest,
+]);
+violations.push(...branchViolations);
+const mentioned = branchViolations.at(-1)[1].replace('.ts', '');
+
+/** [rule, role, code] that must not be reported. */
+const accepted = [
+  [SYNTAX, 'config', `export const x = process.env.X;`],
+  [
+    SYNTAX,
+    'service',
+    service(`f() { throw new ConflictException('Name is taken'); }`),
+  ],
+  [
+    SYNTAX,
+    'service',
+    service(
+      `f() { throw new NotFoundException('No account exists for this id'); }`,
+    ),
+  ],
+  [
+    SYNTAX,
+    'service',
+    service(
+      `f() { throw new UnauthorizedException('Link was already used'); }`,
+    ),
+  ],
+  [
+    NAMING,
+    'util',
+    `export class X { static readonly MAX_LEN = 1; access_token: string; private _x: string; }`,
+  ],
+
+  [
+    `${LOCAL}handler-logging`,
+    'controller',
+    controller(GET.replace('throw error;', 'res.redirect("/error");')),
+  ],
+  [
+    `${LOCAL}handler-logging`,
+    'controller',
+    controller(
+      GET.replace(`log('attempt')`, `log(this.configService.get('X'))`),
+    ),
+  ],
+  [
+    `${LOCAL}route-params`,
+    'controller',
+    controller(
+      GET.replace(`':id'`, `'files/*path'`).replace(
+        `@IntParam('id') id: number`,
+        `@Param('path') path: string`,
+      ),
+    ),
+  ],
+  [
+    `${LOCAL}route-params`,
+    'controller',
+    controller(GET.replace(':id', 'x{/:id}')),
+  ],
+  [
+    `${LOCAL}route-params`,
+    'controller',
+    controller(GET.replace(':id', ':from-:id')),
+  ],
+  [
+    `${LOCAL}route-params`,
+    'controller',
+    controller(GET)
+      .replace(`@Controller('cat')`, `@Controller('cat/:catId')`)
+      .replace(`@IntParam('id')`, `@IntParam('catId')`),
+  ],
+  [
+    `${LOCAL}guarded-routes`,
+    'controller',
+    controller(`@UseGuards(JwtGuard) ${GET}`, { guard: '' }),
+  ],
+
+  [
+    `${LOCAL}account-scope`,
+    'controller',
+    controller(GET.replace('jwt.account', 'jwt')),
+  ],
+  [
+    `${LOCAL}account-scope`,
+    'controller',
+    controller(GET.replace('jwt.account', '{ accountId: jwt.account }')),
+  ],
+  [
+    `${LOCAL}account-scope`,
+    'controller',
+    controller(
+      GET.replace('jwt: Jwt', '{ account }: Jwt').replace(
+        'jwt.account',
+        'account',
+      ),
+    ),
+  ],
+  [
+    `${LOCAL}account-scope`,
+    'controller',
+    controller(noAccount(GET), { guard: '@UseGuards(Other)' }),
+  ],
+  [
+    `${LOCAL}account-scope`,
+    'controller',
+    controller(
+      noAccount(GET)
+        .replace(`':id'`, '')
+        .replace(`@IntParam('id')`, `@Query('page')`),
+    ),
+  ],
+  [
+    `${LOCAL}account-scope`,
+    'controller',
+    controller(`@Public() ${noAccount(orElse)}`),
+  ],
+
+  ...[
+    'this.logger.log(o.emailId)',
+    'this.logger.log(o.email.id)',
+    'this.logger.log(o.hasPassword)',
+    'this.logger.log(o.password.length)',
+    'this.logger.log(o.tokenPurpose)',
+    'this.logger.log(maskSecret(o.token))',
+    `this.logger.log(o.token ? 'yes' : 'no')`,
+    'this.logger.log(!!o.token)',
+    'this.logger.log(req.ip)',
+    'this.logger.log(req.headers.host)',
+    'this.logger.log(this.emailService.name())',
+    'o.catalogger.log(o.email)',
+  ].map((it) => [
+    `${LOCAL}no-sensitive-log`,
+    'service',
+    `declare const maskSecret: any;${log(it)}`,
+  ]),
+
+  [
+    `${LOCAL}atomic-writes`,
+    'repository',
+    cat(`if (id) return ${CREATE}; return ${REMOVE};`),
+  ],
+  [
+    `${LOCAL}atomic-writes`,
+    'repository',
+    cat(`if (id) { await ${CREATE}; } else { await ${REMOVE}; }`),
+  ],
+  [
+    `${LOCAL}atomic-writes`,
+    'repository',
+    cat(`return id ? ${CREATE} : ${REMOVE};`),
+  ],
+  [
+    `${LOCAL}atomic-writes`,
+    'repository',
+    cat(
+      `switch (o.a) { case 1: return ${CREATE}; default: return ${REMOVE}; }`,
+    ),
+  ],
+  [
+    `${LOCAL}atomic-writes`,
+    'repository',
+    cat(`try { return await ${CREATE}; } catch { return ${REMOVE}; }`),
+  ],
+  [
+    `${LOCAL}atomic-writes`,
+    'repository',
+    cat(`return this.prisma.$transaction([${CREATE}, ${REMOVE}]);`),
+  ],
+
+  [
+    `${LOCAL}user-soft-delete`,
+    'repository',
+    user(`findFirst({ where: { AND: [{ id }, { isDeleted: false }] } })`),
+  ],
+  [
+    `${LOCAL}user-soft-delete`,
+    'repository',
+    user(`findFirst({ where: { ...o } })`),
+  ],
+  [`${LOCAL}user-soft-delete`, 'repository', user(`findFirst(o)`)],
+
+  [
+    `${LOCAL}id-conversion`,
+    'service',
+    service(
+      `catRepository: any; f(id: bigint) { return this.catRepository.save({ id }); }`,
+    ),
+  ],
+  [
+    `${LOCAL}id-conversion`,
+    'repository',
+    repository(
+      `logger: any; f(userId: number) { this.logger.log({ userId }); }`,
+    ),
+  ],
+  [
+    `${LOCAL}no-duplicate-mapper`,
+    'service',
+    service(`f() { return { a: 1, b: 2 }; } g() { return { a: 1, b: 2 }; }`),
+  ],
+
+  [`${LOCAL}dto-contract`, 'controller', withBody(NAME, 'XDto')],
+  [
+    `${LOCAL}dto-contract`,
+    'controller',
+    withBody(
+      `@ApiProperty({ enum: ['a'], example: 'a' }) @IsString() name: string;`,
+    ),
+  ],
+  [
+    `${LOCAL}dto-contract`,
+    'controller',
+    withBody(
+      `@ApiProperty({ type: String, example: 'a' }) @IsSlug() name: string;`,
+    ),
+  ],
+  [
+    `${LOCAL}dto-contract`,
+    'controller',
+    withBody(
+      `${NAME} @ApiProperty({ type: String, example: 'a' }) get upper(): string { return ''; }`,
+    ),
+  ],
+
+  ...[
+    'filter',
+    'pipe',
+    'interceptor',
+    'middleware',
+    'constants',
+    'interface',
+  ].map((role) => [`${LOCAL}file-naming`, role, `export const x = 1;`]),
+  [`${LOCAL}file-naming`, 'some_types.d', `export type X = string;`],
+].map(([rule, role, code], index) => [rule, `y${index}/x.${role}.ts`, code]);
+
 const results = new Map();
 const messagesOf = (file) => results.get(path.join(root, file)) ?? [];
 
 before(async () => {
   fs.rmSync(root, { recursive: true, force: true });
   const files = {
-    ...base,
+    ...base(),
     'src/g8/entities/x.dto.ts': 'export class XDto {}',
     ...Object.fromEntries(
-      violations.map(([, file, code]) => [path.join('src', file), code]),
+      [...violations, ...accepted].map(([, file, code]) => [
+        path.join('src', file),
+        code,
+      ]),
     ),
   };
   for (const [file, code] of Object.entries(files)) {
@@ -553,6 +1070,23 @@ describe('lint conventions', () => {
     });
   }
 
+  for (const [rule, file, code] of accepted) {
+    it(`${rule} accepts ${file}`, () => {
+      assert.ok(results.has(path.join(root, 'src', file)), 'was not linted');
+      assert.deepEqual(
+        messagesOf(path.join('src', file))
+          .filter((it) => it.ruleId === rule || it.fatal)
+          .map((it) => it.message),
+        [],
+        code,
+      );
+    });
+  }
+
+  it('refuses to lint without the generated Prisma client', () => {
+    assert.throws(() => conventions(path.join(root, 'src')), /db:generate/);
+  });
+
   it('covers every local rule', () => {
     const tested = new Set(violations.map(([rule]) => rule));
     const rules = ['syntax', 'project', 'typed'].flatMap((it) =>
@@ -565,8 +1099,8 @@ describe('lint conventions', () => {
   });
 
   it('accepts a feature that follows the conventions', () => {
-    const files = Object.keys(base).filter((it) =>
-      /cat|app\.module|good\.prisma/.test(it),
+    const files = Object.keys(base()).filter((it) =>
+      /cat|dog|fox|owl|app\.module|good\.prisma/.test(it),
     );
     for (const file of files) {
       assert.ok(results.has(path.join(root, file)), `${file} was not linted`);
