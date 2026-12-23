@@ -10,7 +10,6 @@ import {GoogleStrategy, JwtStrategy} from "./auth/strategies";
 import {JwtGuard} from "./auth/guards";
 import {DataAccessModule} from "./data-access/data-access.module";
 import {GlobalConfigurationsModule} from "./global-configurations.module";
-import {AuthOptions} from "./auth/entities/auth-options.dto";
 @Module({
   imports: [
     GlobalConfigurationsModule,
@@ -25,17 +24,6 @@ import {AuthOptions} from "./auth/entities/auth-options.dto";
     }),
     AuthenticationModule,
     UserModule],
-    providers: [JwtStrategy, GoogleStrategy,Reflector,JwtGuard,    {
-      provide: AuthOptions,
-      useValue: {
-        saltLength: 64,
-        hashLength: 64,
-        iterations: 1,
-        digest: 'sha512',
-        algorithm: 'pbkdf2',
-        pepper: '',
-        pepperVersion: 1,
-      },
-    },],
+    providers: [JwtStrategy, GoogleStrategy,Reflector,JwtGuard],
 })
 export class AppModule {}
