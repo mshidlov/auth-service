@@ -310,9 +310,6 @@
     }
   },
   "src/data-access/prisma.service.ts": {
-    "local/has-spec": {
-      "count": 1
-    },
     "no-console": {
       "count": 1
     }
