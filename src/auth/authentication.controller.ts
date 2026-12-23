@@ -53,7 +53,6 @@ export class AuthenticationController {
     }
   }
 
-  //TODO: Unique constraint failed on the constraint: `user_username_key`
   @Post('signup')
   async signup(
     @Body() signupRequest: SignupRequest,
