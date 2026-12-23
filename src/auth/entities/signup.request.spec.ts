@@ -1,10 +1,7 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { LoginRequest } from './login.request';
-import {
-  PASSWORD_MAX_LENGTH,
-  SignupRequest,
-  USERNAME_MAX_LENGTH,
-} from './signup.request';
+import { PASSWORD_MAX_LENGTH } from '../../decorators';
+import { SignupRequest, USERNAME_MAX_LENGTH } from './signup.request';
 
 describe('SignupRequest password', () => {
   const validate = (metatype: new () => object, length: number) =>
@@ -30,7 +27,7 @@ describe('SignupRequest password', () => {
 });
 
 describe('SignupRequest username', () => {
-  const password = 'Passw0rd!';
+  const password = 'Lamp#Stone42';
   const USERNAME_MESSAGE =
     'username may contain only the letters A-Z and a-z, digits, ".", "_" and "-", and must start and end with a letter or digit';
   const validate = (metatype: new () => object, username: unknown) =>

@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { getCACertificates } from 'node:tls';
 import { parseDatabaseUrl } from './database-url';
 
 describe('parseDatabaseUrl', () => {
@@ -93,7 +94,21 @@ describe('parseDatabaseUrl', () => {
         'mysql://u:p@localhost/auth?sslaccept=strict',
       );
 
-      expect(config.ssl).toEqual({ rejectUnauthorized: true });
+      expect(config.ssl).toEqual({
+        rejectUnauthorized: true,
+        ca: getCACertificates('default'),
+        checkServerIdentity: expect.any(Function) as unknown,
+      });
+    });
+
+    it('allows public key retrieval only without verified TLS', () => {
+      const allowed = (params: string) =>
+        parseDatabaseUrl(`mysql://u:p@localhost/auth${params}`).config
+          .allowPublicKeyRetrieval;
+
+      expect(allowed('?sslaccept=strict')).toBe(false);
+      expect(allowed('?sslaccept=accept_invalid_certs')).toBe(true);
+      expect(allowed('')).toBe(true);
     });
 
     it('loads sslcert as the CA, relative to the prisma folder, and defaults to accept_invalid_certs', () => {
@@ -118,7 +133,7 @@ describe('parseDatabaseUrl', () => {
       );
 
       expect(readFile).toHaveBeenCalledWith(identity);
-      expect(config.ssl).toEqual({
+      expect(config.ssl).toMatchObject({
         rejectUnauthorized: true,
         pfx: Buffer.from(`file:${identity}`),
         passphrase: 'hunter2',

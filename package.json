@@ -25,6 +25,7 @@
     "test:cov": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
     "test:debug": "node --experimental-vm-modules --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/jest/bin/jest.js --runInBand",
     "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
+    "test:migrations": "node --test test/migrations/migrations.test.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev"
   },
@@ -100,7 +101,7 @@
         {
           "publicPath": "./html-report",
           "filename": "index.html",
-          "openReport": true
+          "openReport": false
         }
       ]
     ],
