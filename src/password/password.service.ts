@@ -13,11 +13,11 @@ import { MailingService } from '../notifications/mailing.service';
 @Injectable()
 export class PasswordService {
   constructor(
-    private passwordConfig: PasswordConfig,
-    private passwordRepository: PasswordRepository,
-    private tokenService: TokenService,
-    private mailingService: MailingService,
-    private authUtils: AuthUtils,
+    private readonly passwordConfig: PasswordConfig,
+    private readonly passwordRepository: PasswordRepository,
+    private readonly tokenService: TokenService,
+    private readonly mailingService: MailingService,
+    private readonly authUtils: AuthUtils,
   ) {}
 
   async forgotPassword(

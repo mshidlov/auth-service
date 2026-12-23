@@ -24,8 +24,11 @@ jobs:
       - name: Run Test
         run: npm run test
 
+      - name: Test Lint Rules
+        run: npm run test:lint-rules
+
       - name: Run Lint
         run: npm run lint
 
       - name: Run Format
-        run: npm run format
+        run: npm run format:check

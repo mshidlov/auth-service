@@ -14,7 +14,7 @@ interface PasswordHash {
 export class AuthUtils {
   private readonly logger: Logger = new Logger(AuthUtils.name);
 
-  constructor(private options: AuthOptions) {}
+  constructor(private readonly options: AuthOptions) {}
 
   async hashPassword(password: string): Promise<PasswordHash> {
     this.logger.debug('Hashing password');

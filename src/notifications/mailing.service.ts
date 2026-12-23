@@ -4,9 +4,9 @@ import { EmailTemplateService } from './email-template.service';
 
 @Injectable()
 export class MailingService {
-  private transporter: nodemailer.Transporter;
+  private readonly transporter: nodemailer.Transporter;
 
-  constructor(private emailContentService: EmailTemplateService) {
+  constructor(private readonly emailContentService: EmailTemplateService) {
     this.transporter = nodemailer.createTransport({
       service: 'gmail', // or your email service
       auth: {

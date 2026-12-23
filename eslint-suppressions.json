@@ -1,0 +1,349 @@
+{
+  "prisma/schema.prisma": {
+    "local/prisma-naming": {
+      "count": 2
+    }
+  },
+  "src/app.module.ts": {
+    "local/import-via-index": {
+      "count": 2
+    }
+  },
+  "src/auth/auth.util.ts": {
+    "local/import-via-index": {
+      "count": 1
+    }
+  },
+  "src/auth/authentication.conf.ts": {
+    "@typescript-eslint/naming-convention": {
+      "count": 7
+    },
+    "local/file-naming": {
+      "count": 1
+    }
+  },
+  "src/auth/authentication.controller.ts": {
+    "@typescript-eslint/explicit-function-return-type": {
+      "count": 4
+    },
+    "local/dto-contract": {
+      "count": 4
+    },
+    "local/guarded-routes": {
+      "count": 4
+    },
+    "local/handler-logging": {
+      "count": 3
+    },
+    "local/no-sensitive-log": {
+      "count": 1
+    },
+    "local/route-params": {
+      "count": 1
+    }
+  },
+  "src/auth/authentication.module.ts": {
+    "@typescript-eslint/no-restricted-imports": {
+      "count": 1
+    },
+    "local/import-via-index": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/auth/authentication.repository.ts": {
+    "@typescript-eslint/naming-convention": {
+      "count": 3
+    },
+    "@typescript-eslint/no-restricted-imports": {
+      "count": 1
+    },
+    "local/id-conversion": {
+      "count": 1
+    },
+    "local/user-soft-delete": {
+      "count": 3
+    }
+  },
+  "src/auth/authentication.service.ts": {
+    "local/no-duplicate-mapper": {
+      "count": 2
+    },
+    "local/no-prisma-row": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/auth/decorators/jwt-payload.decorator.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/auth/decorators/profile-payload.decorator.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/auth/entities/account.dto.ts": {
+    "local/entity-exported": {
+      "count": 1
+    }
+  },
+  "src/auth/entities/auth-options.dto.ts": {
+    "local/entity-exported": {
+      "count": 1
+    }
+  },
+  "src/auth/entities/digest-algorithm.type.ts": {
+    "local/entity-exported": {
+      "count": 1
+    }
+  },
+  "src/auth/entities/hashing-algorithm.type.ts": {
+    "local/entity-exported": {
+      "count": 1
+    }
+  },
+  "src/auth/entities/login.request.ts": {
+    "local/file-naming": {
+      "count": 1
+    }
+  },
+  "src/auth/entities/login.response.ts": {
+    "local/file-naming": {
+      "count": 1
+    }
+  },
+  "src/auth/entities/signup.request.ts": {
+    "local/file-naming": {
+      "count": 1
+    }
+  },
+  "src/auth/entities/user.dto.ts": {
+    "local/entity-exported": {
+      "count": 1
+    }
+  },
+  "src/auth/guards/jwt.guard.ts": {
+    "local/import-via-index": {
+      "count": 2
+    }
+  },
+  "src/auth/strategies/google.strategy.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "src/auth/strategies/jwt.strategy.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/data-access/prisma.service.ts": {
+    "local/has-spec": {
+      "count": 1
+    },
+    "no-console": {
+      "count": 1
+    }
+  },
+  "src/data-access/user.repository.ts": {
+    "@typescript-eslint/naming-convention": {
+      "count": 4
+    },
+    "local/has-spec": {
+      "count": 1
+    },
+    "local/user-soft-delete": {
+      "count": 4
+    }
+  },
+  "src/email/email.config.ts": {
+    "@typescript-eslint/naming-convention": {
+      "count": 1
+    }
+  },
+  "src/email/email.controller.ts": {
+    "@typescript-eslint/explicit-function-return-type": {
+      "count": 1
+    },
+    "local/account-scope": {
+      "count": 4
+    },
+    "local/guarded-routes": {
+      "count": 1
+    },
+    "local/has-spec": {
+      "count": 1
+    },
+    "local/import-via-index": {
+      "count": 1
+    },
+    "local/wired-to-app": {
+      "count": 1
+    }
+  },
+  "src/email/email.repository.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "local/has-spec": {
+      "count": 1
+    },
+    "local/id-conversion": {
+      "count": 2
+    },
+    "local/transaction-client": {
+      "count": 1
+    }
+  },
+  "src/email/email.service.ts": {
+    "local/has-spec": {
+      "count": 1
+    },
+    "local/import-via-index": {
+      "count": 1
+    },
+    "local/no-duplicate-mapper": {
+      "count": 3
+    },
+    "local/no-sensitive-log": {
+      "count": 1
+    },
+    "no-console": {
+      "count": 1
+    }
+  },
+  "src/email/entities/create-email-address.dto.ts": {
+    "local/entity-exported": {
+      "count": 1
+    }
+  },
+  "src/main.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/notifications/email-template.service.ts": {
+    "local/has-spec": {
+      "count": 1
+    }
+  },
+  "src/notifications/mailing.service.ts": {
+    "local/has-spec": {
+      "count": 1
+    },
+    "no-console": {
+      "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/password/entities/forgot-password.dto.ts": {
+    "local/entity-exported": {
+      "count": 1
+    }
+  },
+  "src/password/entities/reset-password.dto.ts": {
+    "local/entity-exported": {
+      "count": 1
+    }
+  },
+  "src/password/entities/update-password.dto.ts": {
+    "local/entity-exported": {
+      "count": 1
+    }
+  },
+  "src/password/password.config.ts": {
+    "@typescript-eslint/naming-convention": {
+      "count": 1
+    }
+  },
+  "src/password/password.controller.ts": {
+    "@typescript-eslint/explicit-function-return-type": {
+      "count": 1
+    },
+    "local/account-scope": {
+      "count": 1
+    },
+    "local/dto-contract": {
+      "count": 2
+    },
+    "local/guarded-routes": {
+      "count": 2
+    },
+    "local/has-spec": {
+      "count": 1
+    },
+    "local/no-sensitive-log": {
+      "count": 1
+    },
+    "local/wired-to-app": {
+      "count": 1
+    }
+  },
+  "src/password/password.repository.ts": {
+    "local/has-spec": {
+      "count": 1
+    },
+    "local/id-conversion": {
+      "count": 4
+    }
+  },
+  "src/password/password.service.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    },
+    "local/has-spec": {
+      "count": 1
+    },
+    "local/id-conversion": {
+      "count": 1
+    },
+    "local/no-prisma-row": {
+      "count": 1
+    }
+  },
+  "src/user/entities/update-user.dto.ts": {
+    "local/entity-exported": {
+      "count": 1
+    }
+  },
+  "src/user/user.controller.ts": {
+    "local/has-spec": {
+      "count": 1
+    },
+    "local/import-via-index": {
+      "count": 1
+    }
+  },
+  "src/user/user.module.ts": {
+    "@typescript-eslint/no-restricted-imports": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/user/user.repository.ts": {
+    "local/has-spec": {
+      "count": 1
+    },
+    "local/id-conversion": {
+      "count": 2
+    }
+  },
+  "src/user/user.service.ts": {
+    "local/import-via-index": {
+      "count": 1
+    },
+    "local/no-duplicate-mapper": {
+      "count": 1
+    }
+  }
+}

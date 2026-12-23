@@ -19,7 +19,7 @@ type transaction = Prisma.TransactionClient;
 
 @Injectable()
 export class AuthenticationRepository {
-  constructor(private prismaService: PrismaService) {}
+  constructor(private readonly prismaService: PrismaService) {}
 
   async createUserAccount(
     username: string,

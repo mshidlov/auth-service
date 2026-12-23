@@ -12,8 +12,11 @@ npm run db:generate          # prisma generate -> src/generated/prisma (gitignor
 npm run db:migrate           # prisma migrate dev (needs a reachable MySQL in DATABASE_URL)
 npm run build                # prisma generate (prebuild hook) + nest build -> dist/
 npm run start:dev            # watch mode; listens on fixed port 8080
-npm run lint                 # eslint --fix  (REWRITES files)
+npm run lint                 # eslint, check only; fails on anything not in eslint-suppressions.json
+npm run lint:fix             # eslint --fix  (REWRITES files)
+npm run test:lint-rules      # tests for the project's own rules in eslint-rules/
 npm run format               # prettier --write (REWRITES files)
+npm run format:check         # prettier --check
 npm test                     # jest (run as node --experimental-vm-modules ...), rootDir=src, matches *.spec.ts
 npm test -- src/path/to/file.spec.ts -t "test name" --reporters=default   # single test
 npm run test:e2e             # same, with --config test/jest-e2e.json
@@ -24,13 +27,13 @@ State of these commands as of writing (verified):
 - **Build** passes.
 - **Unit tests**: specs sit next to the code they cover (`src/**/*.spec.ts`); `npm test` passes. `@suites/unit` (with `@suites/doubles.jest` and `@suites/di.nestjs`; the successor of Automock) is the installed mocking helper. Jest can only `require()` the ESM-only Nest 12 packages on Node >= 24.9 **with** `--experimental-vm-modules`, which is why the test scripts call `node --experimental-vm-modules node_modules/jest/bin/jest.js`; a bare `npx jest` fails with "Must use import to load ES Module". The jest config uses `jest-html-reporters` with `openReport: true`, which opens a browser after every run — pass `--reporters=default` locally. The `html-report/` output is what CI publishes to GitHub Pages.
 - **E2E**: `test/app.e2e-spec.ts` is untouched Nest boilerplate (expects `GET /` → `Hello World!`, a route that doesn't exist) and boots the full `AppModule`, so it needs all env vars and a database.
-- **Lint/format**: most of `src/` is not Prettier-formatted (4-space indent, double quotes vs. the configured `singleQuote` + `trailingComma: all`). `npm run lint` / `npm run format` will rewrite ~55 files. After its auto-fix pass `npm run lint` exits clean; parameters that are intentionally unused are prefixed with `_` (`argsIgnorePattern`). To keep diffs focused, check without writing (`npx eslint "{src,test}/**/*.ts"`, `npx prettier --check <files>`) and format only files you touch. On a Windows checkout with `core.autocrlf=true`, Prettier additionally flags every line for CRLF.
+- **Lint/format**: both pass. The project's conventions are ESLint rules (`eslint-rules/config.js`, custom ones under `local/`). Violations that predate the rules are counted in `eslint-suppressions.json`; after fixing some, run `npm run lint -- --prune-suppressions`. Do not add entries for new code.
 - **Docker**: `Dockerfile` does `COPY /resorces ./resorces`, but no such directory exists in the repo, so `docker build` fails until that is resolved.
 
 - **Overrides**: `overrides` in `package.json` force patched `glob`, `minimatch`, `effect` and `mysql2` under the dev tooling (Jest, Nest CLI, Prisma CLI) so `npm audit` stays clean. Drop an entry once the tool depends on a fixed version itself.
 - **Held back**: `typescript` stays on 6.x (ts-jest, typescript-eslint, `@nestjs/swagger` and `@nestjs/schematics` do not accept 7 yet), which also keeps `ts-loader` on 9.x. `prisma`'s `latest` dist-tag is an 8.0 release candidate; keep `prisma` on the same version as `@prisma/client`.
 
-CI (`.github/workflows/code-validation.yaml`, on PRs): `npm ci` → build → test → lint → format.
+CI (`.github/workflows/code-validation.yaml`, on PRs): `npm ci` → build → test → test:lint-rules → lint → format:check.
 
 ## Runtime configuration
 

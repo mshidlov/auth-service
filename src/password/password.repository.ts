@@ -4,7 +4,7 @@ import { PrismaService } from '../data-access';
 
 @Injectable()
 export class PasswordRepository {
-  constructor(private prismaService: PrismaService) {}
+  constructor(private readonly prismaService: PrismaService) {}
 
   async getEmail(email: string): Promise<user_email & { user: user }> {
     return this.prismaService.user_email.findUnique({

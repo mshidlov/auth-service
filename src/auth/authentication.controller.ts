@@ -30,8 +30,8 @@ export class AuthenticationController {
   private readonly logger = new Logger(AuthenticationController.name);
 
   constructor(
-    private authenticationConf: AuthenticationConf,
-    private authenticationService: AuthenticationService,
+    private readonly authenticationConf: AuthenticationConf,
+    private readonly authenticationService: AuthenticationService,
   ) {}
 
   @Post('login')

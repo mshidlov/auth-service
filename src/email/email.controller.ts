@@ -21,7 +21,7 @@ import { JwtGuard } from '../auth/guards';
 export class EmailController {
   private readonly logger = new Logger(EmailController.name);
 
-  constructor(private emailService: EmailService) {}
+  constructor(private readonly emailService: EmailService) {}
   @Post(':userId/email')
   @RequirePermissions({ resource: 'user', privilege: PrivilegeEnum.UPDATE })
   async createEmail(

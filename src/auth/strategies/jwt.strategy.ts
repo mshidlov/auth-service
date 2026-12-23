@@ -17,7 +17,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  private static fromCookieAsToken = (req: Request): string | undefined => {
+  private static readonly fromCookieAsToken = (
+    req: Request,
+  ): string | undefined => {
     return req?.cookies?.access_token;
   };
 
