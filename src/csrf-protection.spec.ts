@@ -102,5 +102,9 @@ describe('csrfProtection', () => {
     expect(res.body).toEqual({ body: { a: 'b' } });
 
     await post({ 'Content-Length': '0' }).expect(201);
+    await post({
+      'Content-Length': '0',
+      'Content-Type': 'application/x-www-form-urlencoded',
+    }).expect(201);
   });
 });

@@ -99,6 +99,10 @@ export class AuthenticationController {
       clearTokenCookies(response);
       this.logger.log(`Logout successful for user ${userId}`);
     } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        // The session is already gone, and scripts cannot remove these cookies
+        clearTokenCookies(response);
+      }
       this.logger.error(`Logout failed: ${this.failureReason(error)}`);
       throw error;
     }

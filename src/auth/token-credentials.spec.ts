@@ -182,8 +182,11 @@ describe('token credentials', () => {
       },
     );
 
-    it('rejects a wrong refresh token', async () => {
-      await post(path, cookies(accessToken, 'wrong')).expect(401);
+    it('rejects a wrong refresh token, and clears the useless cookies', async () => {
+      const res = await post(path, cookies(accessToken, 'wrong')).expect(401);
+      expect(String(res.headers['set-cookie'])).toMatch(
+        /__Host-access_token=;.*__Host-refresh_token=;/,
+      );
       expect(deleteRow).not.toHaveBeenCalled();
     });
   });

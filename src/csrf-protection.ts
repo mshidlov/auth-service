@@ -28,6 +28,15 @@ function isTrustedSource(req: Request, allowedOrigins: string[]): boolean {
   return !origin || isOwnHost(origin, host);
 }
 
+/** Some clients, such as axios on Node, name a form type on a POST without a body. */
+function hasForeignBody(req: Request): boolean {
+  return (
+    !!req.headers['content-type'] &&
+    req.headers['content-length'] !== '0' &&
+    req.is('application/json') === false
+  );
+}
+
 /**
  * Keeps other sites from acting with a signed-in user's cookies, and from
  * signing a browser in to an account of theirs.
@@ -42,7 +51,7 @@ export function csrfProtection(allowedOrigins: string[]): RequestHandler {
   const logger = new Logger('CsrfProtection');
 
   return (req, _res, next) => {
-    if (req.headers['content-type'] && req.is('application/json') === false) {
+    if (hasForeignBody(req)) {
       next(new UnsupportedMediaTypeException('The body must be JSON'));
       return;
     }
