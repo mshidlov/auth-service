@@ -2,6 +2,7 @@ import { Controller, Get, INestApplication, UseGuards } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { sign as signJwt, SignOptions } from 'jsonwebtoken';
 import request from 'supertest';
+import type { App } from 'supertest/types';
 import { RequirePermissions } from '../auth/decorators';
 import { PrivilegeEnum } from '../auth/entities';
 import { JwtGuard } from '../auth/guards';
@@ -41,14 +42,15 @@ describe('user authorization', () => {
     { id: 3n, accountId: 20n, isDeleted: false },
   ];
   // Like Prisma, ignores filters whose value is undefined
-  const find = (where: Record<string, unknown>) =>
+  type Where = Record<string, unknown>;
+  const find = (where: Where) =>
     rows.find((row) =>
       Object.entries(where).every(
         ([key, value]) => value === undefined || row[key] == value,
       ),
     ) ?? null;
-  const update = jest.fn(async ({ where }) => find(where));
-  let app: INestApplication;
+  const update = jest.fn(async ({ where }: { where: Where }) => find(where));
+  let app: INestApplication<App>;
 
   const get = (path: string, claims?: object) => {
     const req = request(app.getHttpServer()).get(path);
@@ -72,7 +74,10 @@ describe('user authorization', () => {
     })
       .overrideProvider(PrismaService)
       .useValue({
-        user: { findUnique: async ({ where }) => find(where), update },
+        user: {
+          findUnique: async ({ where }: { where: Where }) => find(where),
+          update,
+        },
       })
       .compile();
     app = module.createNestApplication({ logger: false });

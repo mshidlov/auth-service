@@ -1,7 +1,8 @@
 import handlebars from 'handlebars';
 import { Injectable } from '@nestjs/common';
 
-export type EmailTemplateType = 'email-validation' | 'welcome' | 'reset-password';
+export type EmailTemplateType =
+  'email-validation' | 'welcome' | 'reset-password';
 export interface EmailContent {
   subject: string;
   message: string;
@@ -127,8 +128,8 @@ export class EmailTemplateService {
     </div>
 </body>
 </html>
-`)
-    })
+`),
+    });
   }
 
   get(id: EmailTemplateType, values: { [key: string]: string }): EmailContent {

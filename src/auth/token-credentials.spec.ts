@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
+import type { App } from 'supertest/types';
 import { PrismaService } from '../data-access';
 import { AuthenticationConf } from './authentication.conf';
 import { AuthenticationController } from './authentication.controller';
@@ -16,9 +17,13 @@ const REFRESH_TOKEN = 'stored-refresh-token';
 
 describe('token credentials', () => {
   const row = { id: 1n, userId: BigInt(USER_ID), token: REFRESH_TOKEN };
+  type Where = { userId: unknown; token?: string | { equals?: unknown } };
   // Like Prisma, does not compare a filter that is not a plain value
-  const findFirst = jest.fn(async ({ where }) => {
-    const token = where.token?.equals ?? where.token;
+  const findFirst = jest.fn(async ({ where }: { where: Where }) => {
+    const token =
+      typeof where.token === 'object'
+        ? (where.token.equals ?? where.token)
+        : where.token;
     return where.userId == row.userId &&
       (typeof token !== 'string' || token === row.token)
       ? row
@@ -26,7 +31,7 @@ describe('token credentials', () => {
   });
   const deleteRow = jest.fn(async () => row);
   const refresh_token = { findFirst, delete: deleteRow };
-  let app: INestApplication;
+  let app: INestApplication<App>;
   let accessToken: string;
 
   const get = (path: string, headers: Record<string, string>) =>
@@ -104,11 +109,11 @@ describe('token credentials', () => {
     );
 
     it('accepts valid cookies', async () => {
-      const { body } = await get(
+      const res = await get(
         '/refresh',
         cookies(accessToken, REFRESH_TOKEN),
       ).expect(200);
-      expect(body.refresh_token).toBe(REFRESH_TOKEN);
+      expect(res.body).toMatchObject({ refresh_token: REFRESH_TOKEN });
     });
 
     it('accepts valid headers, also next to unusable cookies', async () => {

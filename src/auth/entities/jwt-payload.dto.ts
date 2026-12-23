@@ -18,7 +18,7 @@ export class JwtPayloadDto {
   @ValidateNested({ each: true })
   permissions: PermissionsDto[];
 
-    constructor(partial: Partial<JwtPayloadDto>) {
-        Object.assign(this, partial);
-    }
+  constructor(partial: Partial<JwtPayloadDto>) {
+    Object.assign(this, partial);
+  }
 }

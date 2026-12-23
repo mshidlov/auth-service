@@ -17,9 +17,9 @@ export class MailingService {
   }
 
   sendVerificationEmail(
-      email: string,
-      username: string,
-      validationLink: string,
+    email: string,
+    username: string,
+    validationLink: string,
   ): Promise<void> {
     const emailContent = this.emailContentService.get('email-validation', {
       username,
@@ -28,11 +28,10 @@ export class MailingService {
     return this.sendEmail(email, emailContent.subject, emailContent.message);
   }
 
-
   sendResetPassword(
-      email: string,
-      username: string,
-      resetPasswordPageURL: string,
+    email: string,
+    username: string,
+    resetPasswordPageURL: string,
   ): Promise<void> {
     const emailContent = this.emailContentService.get('reset-password', {
       username,

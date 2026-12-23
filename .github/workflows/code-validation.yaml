@@ -31,5 +31,5 @@ jobs:
       - name: Run Lint
         run: npm run lint
 
-      - name: Run Format
-        run: npm run format
+      - name: Check Format
+        run: npm run format:check
