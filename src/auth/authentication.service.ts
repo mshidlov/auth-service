@@ -16,6 +16,7 @@ import { AuthUtils } from './auth.util';
 import { Jwt, TokenService } from './token.service';
 import { TokenPurpose } from './token-purpose';
 import { parseAccessTokenPayload } from './access-token-payload';
+import { setRequestUser } from '../logging/request-context';
 import { AuthenticationRepository } from './authentication.repository';
 import type {
   password,
@@ -55,6 +56,8 @@ export class AuthenticationService {
     const user = await this.authenticationRepository.getUserByUsername(
       loginRequest.username,
     );
+    // For the log only: the response must not tell that the user exists
+    setRequestUser(user?.id);
     if (!(await this.isLoginAccepted(user, loginRequest.password))) {
       throw new UnauthorizedException('Invalid login credentials provided.');
     }
@@ -146,7 +149,10 @@ export class AuthenticationService {
     username: string,
     email?: string,
   ): Promise<LoginResponse> {
-    if (await this.authenticationRepository.getUserByUsername(username)) {
+    const existing =
+      await this.authenticationRepository.getUserByUsername(username);
+    if (existing) {
+      setRequestUser(existing.id);
       throw new UnauthorizedException('Username is already taken.');
     }
 
@@ -202,7 +208,9 @@ export class AuthenticationService {
     } catch {
       throw new UnauthorizedException('Invalid token provided.');
     }
-    return parseAccessTokenPayload(decoded?.payload);
+    const payload = parseAccessTokenPayload(decoded?.payload);
+    setRequestUser(payload.id);
+    return payload;
   }
 
   private extractJwtTokenFromHeader(authorization: string): string {
@@ -376,6 +384,7 @@ export class AuthenticationService {
     roles: (user_role & { role: role })[],
     permissions: permission[],
   ): Promise<LoginResponse> {
+    setRequestUser(user.id);
     const mappedRoles = roles.map((it) => it.role.name);
     return {
       access_token: await this.signToken(
@@ -413,6 +422,7 @@ export class AuthenticationService {
       provider,
       profile.id,
     );
+    setRequestUser(user?.id);
     if (user?.isBlocked || user?.isDeleted) {
       throw new UnauthorizedException('User is blocked or deleted.');
     }

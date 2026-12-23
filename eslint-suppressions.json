@@ -58,9 +58,6 @@
     "local/guarded-routes": {
       "count": 4
     },
-    "local/handler-logging": {
-      "count": 3
-    },
     "local/no-sensitive-log": {
       "count": 1
     },
