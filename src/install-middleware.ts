@@ -1,0 +1,20 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import cookieParser from 'cookie-parser';
+import type { createCorsOptions } from './cors-options';
+import { requestContext } from './logging/request-context';
+import type { parseTrustProxy } from './trust-proxy';
+
+/**
+ * The request context comes first, so that requests answered by a later
+ * middleware (a CORS preflight, a malformed body) have an id as well.
+ */
+export function installMiddleware(
+  app: NestExpressApplication,
+  trustProxy: ReturnType<typeof parseTrustProxy>,
+  corsOptions: ReturnType<typeof createCorsOptions>,
+): void {
+  app.set('trust proxy', trustProxy);
+  app.use(requestContext);
+  app.use(cookieParser());
+  app.enableCors(corsOptions);
+}

@@ -1,0 +1,311 @@
+import { Logger } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import cookieParser from 'cookie-parser';
+import request from 'supertest';
+import { requestContext } from '../logging/request-context';
+import { SingleLineLogger } from '../logging/single-line.logger';
+import { AuthenticationConf } from './authentication.conf';
+import { AuthenticationController } from './authentication.controller';
+import { AuthenticationRepository } from './authentication.repository';
+import { AuthenticationService } from './authentication.service';
+import { AuthUtils } from './auth.util';
+import { GoogleRedirectGuard } from './guards';
+import { TokenPurpose } from './token-purpose';
+import { TokenService } from './token.service';
+
+const CLIENT_IP = '203.0.113.9';
+const USERNAME = 'typed-username';
+const PASSWORD = 'Typed-Password-1!';
+const EMAIL = 'someone@gmail.test';
+const REFRESH_TOKEN = 'stored-refresh-token';
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+describe('security event logging', () => {
+  const user = {
+    id: 7n,
+    accountId: 10n,
+    username: USERNAME,
+    password: {},
+    account: { name: '' },
+    refreshToken: { token: REFRESH_TOKEN },
+  };
+  const created = {
+    user: { ...user, id: 8n },
+    userRole: { role: { name: 'Account Owner' } },
+    permissions: [],
+  };
+  const repository = {
+    getUserByUsername: jest.fn(),
+    createUserAccount: jest.fn(),
+    getOrCreateUserRefreshToken: jest.fn(),
+    getUserRolesAndPermissions: jest.fn(),
+    getRefreshToken: jest.fn(),
+    deleteRefreshToken: jest.fn(),
+    getUserByProviderId: jest.fn(),
+    createSsoUserAccount: jest.fn(),
+    isEmailExist: jest.fn(),
+  };
+  const isPasswordCorrect = jest.fn();
+  let profile: object | null;
+  let app: NestExpressApplication;
+  let accessToken: string;
+  let output: string;
+
+  const server = () => request(app.getHttpServer());
+  const login = () =>
+    server()
+      .post('/login')
+      .set('X-Forwarded-For', CLIENT_IP)
+      .send({ username: USERNAME, password: PASSWORD });
+  const signup = () =>
+    server()
+      .post('/signup')
+      .set('X-Forwarded-For', CLIENT_IP)
+      .send({ username: USERNAME, password: PASSWORD, email: EMAIL });
+  const get = (path: string, access?: string) => {
+    const req = server().get(path).set('X-Forwarded-For', CLIENT_IP);
+    return access
+      ? req.set(
+          'Cookie',
+          `access_token=${access}; refresh_token=${REFRESH_TOKEN}`,
+        )
+      : req;
+  };
+
+  /** Checks that the outcome is on one line with the id, address and user. */
+  const expectEvent = (
+    res: request.Response,
+    message: string,
+    userId: number | '-',
+  ) => {
+    const requestId = res.headers['x-request-id'];
+    expect(requestId).toMatch(UUID);
+    const lines = output.split('\n').filter((line) => line.includes(message));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(
+      `request=${requestId} ip=${CLIENT_IP} user=${userId} ${message}`,
+    );
+  };
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [AuthenticationController],
+      providers: [
+        AuthenticationService,
+        TokenService,
+        {
+          provide: AuthUtils,
+          useValue: {
+            isPasswordCorrect,
+            isCheapToCheck: () => false,
+            needsRehash: () => false,
+            hashPassword: async () => ({}),
+          },
+        },
+        { provide: AuthenticationRepository, useValue: repository },
+        {
+          provide: AuthenticationConf,
+          useValue: {
+            jwt_secret: 'unit-test-secret',
+            jwt_expire_in: '1h',
+            sso_login_success_redirect_url: 'https://app.test/welcome',
+            sso_error_page_url: 'https://app.test/sso-error',
+          },
+        },
+      ],
+    })
+      .overrideGuard(GoogleRedirectGuard)
+      .useValue({
+        canActivate: (context: {
+          switchToHttp: () => { getRequest: () => { user: unknown } };
+        }) => {
+          context.switchToHttp().getRequest().user = profile;
+          return true;
+        },
+      })
+      .compile();
+    accessToken = await module
+      .get(TokenService)
+      .sign(
+        { id: 7, account: 10, roles: [], permissions: [] },
+        TokenPurpose.ACCESS,
+      );
+    app = module.createNestApplication<NestExpressApplication>({
+      logger: new SingleLineLogger({ colors: false }),
+    });
+    app.set('trust proxy', 1);
+    app.use(requestContext);
+    app.use(cookieParser());
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    Logger.overrideLogger(true);
+  });
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    output = '';
+    for (const stream of [process.stdout, process.stderr]) {
+      jest.spyOn(stream, 'write').mockImplementation((text) => {
+        output += String(text);
+        return true;
+      });
+    }
+    isPasswordCorrect.mockResolvedValue(true);
+    repository.getUserByUsername.mockResolvedValue(user);
+    repository.createUserAccount.mockResolvedValue(created);
+    repository.createSsoUserAccount.mockResolvedValue(created);
+    repository.getUserByProviderId.mockResolvedValue(user);
+    repository.getOrCreateUserRefreshToken.mockResolvedValue(user.refreshToken);
+    repository.getUserRolesAndPermissions.mockResolvedValue({
+      roles: [],
+      permissions: [],
+    });
+    repository.getRefreshToken.mockResolvedValue({ userId: 7n });
+    repository.deleteRefreshToken.mockResolvedValue({});
+    profile = { id: 'google-id', email: EMAIL, verified: true };
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    for (const secret of [USERNAME, PASSWORD, REFRESH_TOKEN, accessToken]) {
+      expect(output).not.toContain(secret);
+    }
+  });
+
+  describe('login', () => {
+    it('logs a success', async () => {
+      expectEvent(await login().expect(201), 'Login successful', 7);
+    });
+
+    it('logs which account a failed attempt was made against', async () => {
+      isPasswordCorrect.mockResolvedValue(false);
+
+      expectEvent(await login().expect(401), 'Login failed', 7);
+    });
+
+    it('answers the same for an unknown user, and logs no user id', async () => {
+      isPasswordCorrect.mockResolvedValue(false);
+      const existing = await login();
+      output = '';
+      repository.getUserByUsername.mockResolvedValue(null);
+      const unknown = await login();
+
+      expectEvent(unknown, 'Login failed', '-');
+      const comparable = ({ status, body, headers }: request.Response) => ({
+        status,
+        body: body as unknown,
+        headers: { ...headers, 'x-request-id': '', date: '' },
+      });
+      expect(comparable(unknown)).toEqual(comparable(existing));
+    });
+
+    it('does not repeat what an unexpected error quotes', async () => {
+      repository.getUserByUsername.mockRejectedValue(
+        new TypeError('database unavailable'),
+      );
+
+      const res = await login().expect(500);
+
+      expectEvent(res, 'Login failed: TypeError', '-');
+    });
+  });
+
+  describe('signup', () => {
+    it('logs a success', async () => {
+      repository.getUserByUsername.mockResolvedValue(null);
+
+      expectEvent(await signup().expect(201), 'Signup successful', 8);
+      expect(output).not.toContain(EMAIL);
+    });
+
+    it('logs a failure', async () => {
+      expectEvent(await signup().expect(401), 'Signup failed', 7);
+      expect(output).not.toContain(EMAIL);
+    });
+  });
+
+  describe('refresh', () => {
+    it('logs a success', async () => {
+      const res = await get('/refresh', accessToken).expect(200);
+
+      expectEvent(res, 'Refresh successful', 7);
+    });
+
+    it('logs a rejected refresh token', async () => {
+      repository.getRefreshToken.mockResolvedValue(null);
+
+      const res = await get('/refresh', accessToken).expect(401);
+
+      expectEvent(res, 'Refresh failed', 7);
+    });
+
+    it.each([undefined, 'forged'])(
+      'logs an access token that is %s',
+      async (token) => {
+        const res = await get('/refresh', token).expect(401);
+
+        expectEvent(res, 'Refresh failed', '-');
+      },
+    );
+  });
+
+  describe('logout', () => {
+    it('logs a success', async () => {
+      const res = await get('/logout/7', accessToken).expect(200);
+
+      expectEvent(res, 'Logout successful', 7);
+    });
+
+    it('logs an attempt to log out someone else', async () => {
+      const res = await get('/logout/9', accessToken).expect(401);
+
+      expectEvent(res, 'Logout failed', 7);
+      expect(output).toContain('Logout attempt for user 9');
+    });
+
+    it('logs a request without tokens', async () => {
+      const res = await get('/logout/7').expect(200);
+
+      expectEvent(res, 'Logout skipped', '-');
+    });
+  });
+
+  describe('Google sign-in', () => {
+    it('logs a login', async () => {
+      const res = await get('/google/redirect').expect(302);
+
+      expectEvent(res, 'Google authentication successful', 7);
+    });
+
+    it('logs a signup', async () => {
+      repository.getUserByProviderId.mockResolvedValue(null);
+
+      const res = await get('/google/redirect').expect(302);
+
+      expectEvent(res, 'Google authentication successful', 8);
+    });
+
+    it('logs a rejected user', async () => {
+      repository.getUserByProviderId.mockResolvedValue({
+        ...user,
+        isBlocked: true,
+      });
+
+      const res = await get('/google/redirect').expect(302);
+
+      expectEvent(res, 'Error in Google authentication', 7);
+    });
+
+    it('logs a failed callback', async () => {
+      profile = null;
+
+      const res = await get('/google/redirect').expect(302);
+
+      expectEvent(res, 'Error in Google authentication', '-');
+    });
+  });
+});

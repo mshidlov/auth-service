@@ -58,12 +58,6 @@
     "local/guarded-routes": {
       "count": 4
     },
-    "local/handler-logging": {
-      "count": 3
-    },
-    "local/no-sensitive-log": {
-      "count": 1
-    },
     "local/route-params": {
       "count": 1
     }
@@ -112,7 +106,7 @@
   },
   "src/auth/authentication.service.ts": {
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
+      "count": 1
     },
     "complexity": {
       "count": 1
@@ -456,9 +450,6 @@
   "src/password/entities/reset-password.dto.ts": {
     "local/entity-exported": {
       "count": 1
-    },
-    "local/import-via-index": {
-      "count": 1
     }
   },
   "src/password/entities/update-password.dto.ts": {
@@ -555,11 +546,6 @@
       "count": 1
     },
     "local/no-duplicate-mapper": {
-      "count": 1
-    }
-  },
-  "test/app.e2e-spec.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     }
   }
