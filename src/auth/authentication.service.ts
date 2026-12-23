@@ -13,7 +13,9 @@ import {
   SsoPayloadDto,
 } from './entities';
 import { AuthUtils } from './auth.util';
-import { TokenService } from './token.service';
+import { Jwt, TokenService } from './token.service';
+import { TokenPurpose } from './token-purpose';
+import { parseAccessTokenPayload } from './access-token-payload';
 import { AuthenticationRepository } from './authentication.repository';
 import {
   permission,
@@ -74,14 +76,17 @@ export class AuthenticationService {
       await this.authenticationRepository.getOrCreateUserRefreshToken(user.id);
     const permissionsAndRoles =
       await this.authenticationRepository.getUserRolesAndPermissions(user.id);
-    const JWT: string = await this.tokenService.sign({
-      id: Number(user.id),
-      account: Number(user.accountId),
-      roles: permissionsAndRoles.roles,
-      permissions: this.convertPermissionsToPermissionsDto(
-        permissionsAndRoles.permissions,
-      ),
-    });
+    const JWT: string = await this.tokenService.sign(
+      {
+        id: Number(user.id),
+        account: Number(user.accountId),
+        roles: permissionsAndRoles.roles,
+        permissions: this.convertPermissionsToPermissionsDto(
+          permissionsAndRoles.permissions,
+        ),
+      },
+      TokenPurpose.ACCESS,
+    );
     return {
       access_token: JWT,
       refresh_token: refreshToken.token,
@@ -154,11 +159,13 @@ export class AuthenticationService {
   }
 
   private async tokenPayload(jwt: string): Promise<JwtPayloadDto> {
-    const decoded = await this.tokenService.decode(jwt);
-    if (!decoded || !decoded.payload) {
+    let decoded: Jwt;
+    try {
+      decoded = await this.tokenService.decode(jwt, TokenPurpose.ACCESS);
+    } catch {
       throw new UnauthorizedException('Invalid token provided.');
     }
-    return JSON.parse(JSON.stringify(decoded.payload));
+    return parseAccessTokenPayload(decoded?.payload);
   }
 
   private extractJwtTokenFromHeader(authorization: string): string {
@@ -208,12 +215,15 @@ export class AuthenticationService {
 
     // TODO: Security issue, sign new JWT with database values and not the ones from the old token
     return {
-      access_token: await this.tokenService.sign({
-        id: tokenPayLoad.id,
-        account: tokenPayLoad.account,
-        roles: tokenPayLoad.roles,
-        permissions: tokenPayLoad.permissions,
-      }),
+      access_token: await this.tokenService.sign(
+        {
+          id: tokenPayLoad.id,
+          account: tokenPayLoad.account,
+          roles: tokenPayLoad.roles,
+          permissions: tokenPayLoad.permissions,
+        },
+        TokenPurpose.ACCESS,
+      ),
       refresh_token: refresh_token,
     };
   }
@@ -283,12 +293,15 @@ export class AuthenticationService {
     permissions: { resource: string; privilege: privilege }[],
   ): Promise<string> {
     const permissionsDto = this.convertPermissionsToPermissionsDto(permissions);
-    return await this.tokenService.sign({
-      id,
-      account,
-      roles,
-      permissions: permissionsDto,
-    });
+    return await this.tokenService.sign(
+      {
+        id,
+        account,
+        roles,
+        permissions: permissionsDto,
+      },
+      TokenPurpose.ACCESS,
+    );
   }
 
   private async loginSsoUser(

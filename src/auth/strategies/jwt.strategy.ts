@@ -2,7 +2,9 @@ import { Strategy, ExtractJwt } from 'passport-jwt';
 import { PassportStrategy } from '@nestjs/passport';
 import { Request } from 'express';
 import { Injectable } from '@nestjs/common';
+import { parseAccessTokenPayload } from '../access-token-payload';
 import { JwtPayloadDto } from '../entities';
+import { TOKEN_ALGORITHM, TOKEN_ISSUER, TokenPurpose } from '../token-purpose';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -14,6 +16,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       ]),
       ignoreExpiration: false,
       secretOrKey: process.env.JWT_SECRET,
+      algorithms: [TOKEN_ALGORITHM],
+      issuer: TOKEN_ISSUER,
+      audience: TokenPurpose.ACCESS,
     });
   }
 
@@ -23,12 +28,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     return req?.cookies?.access_token;
   };
 
-  async validate(payload: any): Promise<JwtPayloadDto> {
-    return {
-      id: payload.id,
-      account: payload.account,
-      roles: payload.roles,
-      permissions: payload.permissions,
-    };
+  async validate(payload: unknown): Promise<JwtPayloadDto> {
+    return parseAccessTokenPayload(payload);
   }
 }

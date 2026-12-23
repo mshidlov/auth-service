@@ -8,7 +8,8 @@ import { CreateEmailAddressDto } from './entities/create-email-address.dto';
 import { EmailAddressDto } from './entities';
 import { EmailRepository } from './email.repository';
 import { EmailConfig } from './email.config';
-import { TokenService } from '../auth/token.service';
+import { JwtPayload, TokenService } from '../auth/token.service';
+import { TokenPurpose } from '../auth/token-purpose';
 import { user, user_email } from '../generated/prisma/client';
 import { LimitationExceedException, UniqueException } from './exceptions';
 import { MailingService } from '../notifications/mailing.service';
@@ -110,8 +111,11 @@ export class EmailService {
     emailId: number,
     token: string,
   ): Promise<EmailAddressDto> {
-    const emailIdDecoded = await this.tokenService.verify(token);
-    if (emailId.toString() !== emailIdDecoded.payload) {
+    const decodedToken = await this.tokenService.verify(
+      token,
+      TokenPurpose.EMAIL_VERIFICATION,
+    );
+    if (emailId !== (decodedToken.payload as JwtPayload).emailId) {
       throw new UnauthorizedException('Invalid token');
     }
     const email = await this.emailRepository.verifyEmail(userId, emailId);
@@ -135,7 +139,10 @@ export class EmailService {
     email: string,
     username: string,
   ) {
-    const JWT = await this.tokenService.sign(emailId.toString());
+    const JWT = await this.tokenService.sign(
+      { emailId: Number(emailId) },
+      TokenPurpose.EMAIL_VERIFICATION,
+    );
     const validationLink = `${this.emailConfig.verificationHost}/auth/verify/email/${JWT}`;
     return this.mailingService.sendVerificationEmail(
       email,

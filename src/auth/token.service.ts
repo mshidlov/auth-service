@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import * as jwt from 'jsonwebtoken';
 import { AuthenticationConf } from './authentication.conf';
+import { TOKEN_ALGORITHM, TOKEN_ISSUER, TokenPurpose } from './token-purpose';
 
 export interface JwtHeader {
   alg: string | Algorithm;
@@ -46,14 +47,14 @@ export class TokenService {
     };
   }
 
-  verify(token: string, options?: object): Promise<Jwt> {
+  verify(token: string, purpose: TokenPurpose): Promise<Jwt> {
     return new Promise((resolve, reject) =>
       jwt.verify(
         token,
         this.options.secretKey,
         {
           complete: true,
-          ...(options || {}),
+          ...this.expectedClaims(purpose),
         },
         (error, decoded) => {
           {
@@ -67,7 +68,8 @@ export class TokenService {
     );
   }
 
-  decode(token: string, options?: object): Promise<Jwt> {
+  /** Verifies everything except the validity period. */
+  decode(token: string, purpose: TokenPurpose): Promise<Jwt> {
     return new Promise((resolve, reject) => {
       jwt.verify(
         token,
@@ -76,7 +78,7 @@ export class TokenService {
           complete: true,
           ignoreExpiration: true,
           ignoreNotBefore: true,
-          ...(options || {}),
+          ...this.expectedClaims(purpose),
         },
         (error, decoded) => {
           if (error) {
@@ -88,8 +90,17 @@ export class TokenService {
     });
   }
 
+  private expectedClaims(purpose: TokenPurpose) {
+    return {
+      algorithms: [TOKEN_ALGORITHM] as jwt.Algorithm[],
+      issuer: TOKEN_ISSUER,
+      audience: purpose,
+    };
+  }
+
   sign(
-    payload: string | Buffer | object,
+    payload: object,
+    purpose: TokenPurpose,
     options?: {
       expiresIn?: string | number | undefined;
     },
@@ -101,6 +112,9 @@ export class TokenService {
         {
           expiresIn: this.options.expiresIn,
           ...(options || {}),
+          algorithm: TOKEN_ALGORITHM,
+          issuer: TOKEN_ISSUER,
+          audience: purpose,
         } as jwt.SignOptions,
         (error, encoded) => {
           if (error) {

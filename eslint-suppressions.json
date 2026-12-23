@@ -302,9 +302,6 @@
     "local/has-spec": {
       "count": 1
     },
-    "local/id-conversion": {
-      "count": 1
-    },
     "local/no-prisma-row": {
       "count": 1
     }
