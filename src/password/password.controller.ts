@@ -50,10 +50,10 @@ The token will be valid for a certain amount of time.`
 
     @UseGuards(JwtGuard)
     @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.UPDATE})
-    @Put(':user-id/password')
+    @Put(':userId/password')
     async updatePassword(
         @JwtPayload() jwtPayload: JwtPayloadDto,
-        @IntParam('user-id') userId: number,
+        @IntParam('userId') userId: number,
         @Body() updatePasswordDto: UpdatePasswordDto): Promise<void>{
         try {
             this.logger.log(`User ${jwtPayload.id} is updating password for user ${userId}`);
