@@ -19,12 +19,8 @@ describe('PasswordService.updatePassword', () => {
       updatePassword: save,
     };
     const authUtils = {
-      isPasswordCorrect: async (
-        saved: string,
-        _s: string,
-        _i: number,
-        attempt: string,
-      ) => saved === attempt,
+      isPasswordCorrect: async (saved: { password: string }, attempt: string) =>
+        saved.password === attempt,
       hashPassword: async (plain: string) => ({
         hash: plain,
         salt: 's',

@@ -76,9 +76,7 @@ export class PasswordService {
     const password = await this.passwordRepository.getPassword(userId);
     if (
       !(await this.authUtils.isPasswordCorrect(
-        password.password,
-        password.salt,
-        password.iterations,
+        password,
         updatePasswordDto.oldPassword,
       ))
     ) {
@@ -114,12 +112,7 @@ export class PasswordService {
     for (const previous of previousPasswords) {
       if (
         previous &&
-        (await this.authUtils.isPasswordCorrect(
-          previous.password,
-          previous.salt,
-          previous.iterations,
-          newPassword,
-        ))
+        (await this.authUtils.isPasswordCorrect(previous, newPassword))
       ) {
         return true;
       }

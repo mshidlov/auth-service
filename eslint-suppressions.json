@@ -4,13 +4,13 @@
       "count": 4
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 3
+      "count": 4
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 2
+      "count": 3
     }
   },
   "src/auth/authentication.controller.ts": {
@@ -51,7 +51,7 @@
   },
   "src/auth/authentication.service.ts": {
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
+      "count": 2
     },
     "complexity": {
       "count": 1
@@ -119,6 +119,23 @@
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
+    }
+  },
+  "src/auth/password-login.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 5
     }
   },
   "src/auth/strategies/google.strategy.ts": {

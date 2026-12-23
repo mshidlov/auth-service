@@ -1,15 +1,35 @@
-import { randomBytes, pbkdf2 } from 'crypto';
-import { compare, genSalt, hash as bcryptHash } from 'bcrypt';
-import { hash as argon2Hash, verify, argon2id } from 'argon2';
+import { pbkdf2 as pbkdf2Callback, randomBytes, timingSafeEqual } from 'crypto';
+import { promisify } from 'util';
+import { compare, genSalt, getRounds, hash as bcryptHash } from 'bcrypt';
+import {
+  hash as argon2Hash,
+  needsRehash as argon2NeedsRehash,
+  verify,
+  argon2id,
+} from 'argon2';
 import { Injectable, Logger } from '@nestjs/common';
 import { AuthOptions } from './entities/auth-options.dto';
+import type { password } from '../generated/prisma/client';
 
-interface PasswordHash {
+const pbkdf2 = promisify(pbkdf2Callback);
+
+// Values of password.pepperVersion. Rows written before the pepper was
+// configurable carry '1', so that version always means "no pepper".
+const NO_PEPPER = '1';
+const CONFIGURED_PEPPER = '2';
+
+export interface PasswordHash {
   salt: string;
   hash: string;
   iterations: number;
   pepperVersion: string;
 }
+
+export type SavedPassword = Pick<
+  password,
+  'password' | 'salt' | 'iterations' | 'pepperVersion'
+>;
+
 @Injectable()
 export class AuthUtils {
   private readonly logger: Logger = new Logger(AuthUtils.name);
@@ -18,132 +38,154 @@ export class AuthUtils {
 
   async hashPassword(password: string): Promise<PasswordHash> {
     this.logger.debug('Hashing password');
-    const passwordWithPepper = password + this.options.pepper;
+    const pepperVersion = this.currentPepperVersion();
+    const peppered = this.applyPepper(password, pepperVersion);
     switch (this.options.algorithm) {
       case 'pbkdf2':
-        return this.pbkdf2Hash(passwordWithPepper);
+        return this.pbkdf2Hash(peppered, pepperVersion);
       case 'bcrypt':
-        return this.bcryptHash(passwordWithPepper);
+        return this.bcryptHash(peppered, pepperVersion);
       case 'argon2':
-        return this.argon2Hash(passwordWithPepper);
+        return this.argon2Hash(peppered, pepperVersion);
       default:
         throw new Error(`Unsupported algorithm: ${this.options.algorithm}`);
     }
   }
 
   async isPasswordCorrect(
-    savedHash: string,
-    savedSalt: string,
-    savedIterations: number,
+    saved: SavedPassword,
     passwordAttempt: string,
   ): Promise<boolean> {
     this.logger.debug('Checking password');
-    // Add the pepper to the password attempt before checking
-    const passwordAttemptWithPepper = passwordAttempt + this.options.pepper;
+    if (!this.isPepperAvailable(saved.pepperVersion)) {
+      this.logger.error(
+        `Cannot check a password hashed with pepper version ${saved.pepperVersion}: that pepper is not configured`,
+      );
+      return false;
+    }
+    const peppered = this.applyPepper(passwordAttempt, saved.pepperVersion);
     switch (this.options.algorithm) {
       case 'pbkdf2':
-        return this.isPbkdf2PasswordCorrect(
-          savedHash,
-          savedSalt,
-          savedIterations,
-          passwordAttemptWithPepper,
-        );
+        return this.isPbkdf2PasswordCorrect(saved, peppered);
       case 'bcrypt':
-        return this.isBcryptPasswordCorrect(
-          savedHash,
-          passwordAttemptWithPepper,
-        );
+        return compare(peppered, saved.password);
       case 'argon2':
-        return this.isArgon2PasswordCorrect(
-          savedHash,
-          passwordAttemptWithPepper,
-        );
+        return verify(saved.password, peppered);
       default:
         throw new Error(`Unsupported algorithm: ${this.options.algorithm}`);
     }
   }
 
-  private pbkdf2Hash(password: string): Promise<PasswordHash> {
-    this.logger.debug('Hashing password with PBKDF2');
-    const salt = randomBytes(this.options.saltLength).toString('base64');
-    return new Promise((resolve, reject) => {
-      pbkdf2(
-        password,
-        salt,
-        this.options.iterations,
-        this.options.hashLength,
-        this.options.digest,
-        (err, derivedKey) => {
-          if (err) reject(err);
-          resolve({
-            salt: salt,
-            hash: derivedKey.toString('hex'),
-            iterations: this.options.iterations,
-            pepperVersion: this.options.pepperVersion,
-          });
-        },
-      );
-    });
+  /** Whether the hash differs in cost or pepper from what hashPassword() produces now. */
+  needsRehash(saved: SavedPassword): boolean {
+    return (
+      saved.pepperVersion !== this.currentPepperVersion() ||
+      this.hasLowerCost(saved)
+    );
   }
 
-  private async bcryptHash(password: string): Promise<PasswordHash> {
-    this.logger.debug('Hashing password with bcrypt');
-    const salt = await genSalt(this.options.saltLength);
+  /** Whether isPasswordCorrect() answers faster for this row than for a current one. */
+  isCheapToCheck(saved: SavedPassword): boolean {
+    return (
+      !this.isPepperAvailable(saved.pepperVersion) || this.hasLowerCost(saved)
+    );
+  }
+
+  private hasLowerCost(saved: SavedPassword): boolean {
+    switch (this.options.algorithm) {
+      case 'pbkdf2':
+        return saved.iterations < this.options.iterations;
+      case 'bcrypt':
+        return getRounds(saved.password) < this.options.bcryptCost;
+      case 'argon2':
+        return argon2NeedsRehash(saved.password);
+      default:
+        throw new Error(`Unsupported algorithm: ${this.options.algorithm}`);
+    }
+  }
+
+  private currentPepperVersion(): string {
+    return this.options.pepper ? CONFIGURED_PEPPER : NO_PEPPER;
+  }
+
+  private isPepperAvailable(pepperVersion: string): boolean {
+    return (
+      pepperVersion === NO_PEPPER ||
+      (pepperVersion === CONFIGURED_PEPPER && !!this.options.pepper)
+    );
+  }
+
+  // bcrypt only reads the first 72 bytes, so with that algorithm the pepper has
+  // no effect on longer passwords.
+  private applyPepper(password: string, pepperVersion: string): string {
+    return pepperVersion === NO_PEPPER
+      ? password
+      : password + this.options.pepper;
+  }
+
+  private async pbkdf2Hash(
+    password: string,
+    pepperVersion: string,
+  ): Promise<PasswordHash> {
+    const { saltLength, iterations, hashLength, digest } = this.options;
+    const salt = randomBytes(saltLength).toString('base64');
+    const derivedKey = await pbkdf2(
+      password,
+      salt,
+      iterations,
+      hashLength,
+      digest,
+    );
+    return {
+      salt,
+      hash: derivedKey.toString('hex'),
+      iterations,
+      pepperVersion,
+    };
+  }
+
+  private async bcryptHash(
+    password: string,
+    pepperVersion: string,
+  ): Promise<PasswordHash> {
+    const salt = await genSalt(this.options.bcryptCost);
     const hash = await bcryptHash(password, salt);
     return {
       salt: hash,
-      hash: hash,
+      hash,
       iterations: this.options.iterations,
-      pepperVersion: this.options.pepperVersion,
+      pepperVersion,
     };
   }
 
-  private async argon2Hash(password: string): Promise<PasswordHash> {
-    this.logger.debug('Hashing password with argon2');
+  private async argon2Hash(
+    password: string,
+    pepperVersion: string,
+  ): Promise<PasswordHash> {
     const hash = await argon2Hash(password, { type: argon2id });
     return {
       salt: '',
-      hash: hash,
+      hash,
       iterations: this.options.iterations,
-      pepperVersion: this.options.pepperVersion,
+      pepperVersion,
     };
   }
 
-  private isPbkdf2PasswordCorrect(
-    savedHash: string,
-    savedSalt: string,
-    savedIterations: number,
+  private async isPbkdf2PasswordCorrect(
+    saved: SavedPassword,
     passwordAttempt: string,
   ): Promise<boolean> {
-    this.logger.debug('Checking password with PBKDF2');
-    return new Promise((resolve, reject) => {
-      pbkdf2(
-        passwordAttempt,
-        savedSalt,
-        savedIterations,
-        this.options.hashLength,
-        this.options.digest,
-        (err, derivedKey) => {
-          if (err) reject(err);
-          resolve(savedHash === derivedKey.toString('hex'));
-        },
-      );
-    });
-  }
-
-  private async isBcryptPasswordCorrect(
-    savedHash: string,
-    passwordAttempt: string,
-  ): Promise<boolean> {
-    this.logger.debug('Checking password with bcrypt');
-    return await compare(passwordAttempt, savedHash);
-  }
-
-  private async isArgon2PasswordCorrect(
-    savedHash: string,
-    passwordAttempt: string,
-  ): Promise<boolean> {
-    this.logger.debug('Checking password with argon2');
-    return await verify(savedHash, passwordAttempt);
+    const derivedKey = await pbkdf2(
+      passwordAttempt,
+      saved.salt,
+      saved.iterations,
+      this.options.hashLength,
+      this.options.digest,
+    );
+    const savedKey = Buffer.from(saved.password, 'hex');
+    return (
+      savedKey.length === derivedKey.length &&
+      timingSafeEqual(savedKey, derivedKey)
+    );
   }
 }

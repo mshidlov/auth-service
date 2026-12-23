@@ -15,6 +15,7 @@ export class AuthenticationConf {
   google_client_id: string;
   google_client_secret: string;
   sso_login_success_redirect_url: string;
+  password_pepper?: string;
 
   constructor(configService: ConfigService) {
     this.logger.log(`loading authentication config: `);
@@ -48,6 +49,10 @@ export class AuthenticationConf {
     );
     this.logger.log(
       `            SSO_LOGIN_SUCCESS_REDIRECT_URL = ${this.sso_login_success_redirect_url}`,
+    );
+    this.password_pepper = configService.get('PASSWORD_PEPPER');
+    this.logger.log(
+      `            PASSWORD_PEPPER = ${this.password_pepper ? '*****' : 'not set'}`,
     );
   }
 

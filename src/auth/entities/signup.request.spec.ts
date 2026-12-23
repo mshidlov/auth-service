@@ -1,6 +1,33 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { LoginRequest } from './login.request';
-import { SignupRequest, USERNAME_MAX_LENGTH } from './signup.request';
+import {
+  PASSWORD_MAX_LENGTH,
+  SignupRequest,
+  USERNAME_MAX_LENGTH,
+} from './signup.request';
+
+describe('SignupRequest password', () => {
+  const validate = (metatype: new () => object, length: number) =>
+    new ValidationPipe().transform(
+      { username: 'user', password: 'Passw0rd!'.padEnd(length, 'x') },
+      { type: 'body', metatype },
+    );
+
+  it('is limited in length', async () => {
+    await expect(
+      validate(SignupRequest, PASSWORD_MAX_LENGTH),
+    ).resolves.toBeDefined();
+    await expect(
+      validate(SignupRequest, PASSWORD_MAX_LENGTH + 1),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('is not limited at login, where older accounts may exceed it', async () => {
+    await expect(
+      validate(LoginRequest, PASSWORD_MAX_LENGTH + 1),
+    ).resolves.toBeDefined();
+  });
+});
 
 describe('SignupRequest username', () => {
   const password = 'Passw0rd!';
