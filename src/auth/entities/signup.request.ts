@@ -16,16 +16,20 @@ import {
 // Length of the user.username column (Prisma's default VARCHAR for MySQL)
 export const USERNAME_MAX_LENGTH = 191;
 
-// Google accounts use their email address as username, so names chosen at signup
-// must not look like one. The small and fullwidth forms are listed because
-// MySQL's utf8mb4_unicode_ci collation treats them as equal to "@".
-const NO_AT_SIGN = /^[^@\uFE6B\uFF20]*$/;
+// ASCII only, so that a name cannot imitate another one with lookalike letters,
+// invisible characters or surrounding spaces. "@" must stay excluded: Google
+// accounts use their email address as username, so names chosen at signup must
+// not look like one.
+const USERNAME_PATTERN = /^(?![._-])[A-Za-z0-9._-]+(?<![._-])$/;
 
 export class SignupRequest {
   @IsString()
   @IsNotEmpty()
   @MaxLength(USERNAME_MAX_LENGTH)
-  @Matches(NO_AT_SIGN, { message: 'username must not contain "@"' })
+  @Matches(USERNAME_PATTERN, {
+    message:
+      'username may contain only the letters A-Z and a-z, digits, ".", "_" and "-", and must start and end with a letter or digit',
+  })
   username: string;
 
   @IsEmail()
