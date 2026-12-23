@@ -191,6 +191,25 @@ describe('Google SSO', () => {
     });
   });
 
+  describe('account status', () => {
+    it.each([
+      ['blocked', { isBlocked: true }],
+      ['deleted', { isDeleted: true }],
+    ])('sends a %s user to the error page', async (_name, status) => {
+      repository.getUserByProviderId.mockResolvedValue({
+        ...ssoUser,
+        ...status,
+      });
+      const { query, cookie } = await start();
+
+      const res = await callback(query.get('state'), cookie);
+
+      expectRejected(res);
+      expect(String(res.headers['set-cookie'])).not.toContain('refresh_token');
+      expect(repository.createSsoUserAccount).not.toHaveBeenCalled();
+    });
+  });
+
   describe('email verification', () => {
     it.each([
       ['unverified', { email: 'user@gmail.test', email_verified: false }],
