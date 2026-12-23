@@ -341,11 +341,10 @@ export class AuthenticationService {
     );
   }
 
-  private async loginSsoUser(
-    ssoUser: user & { refreshToken: refresh_token },
-  ): Promise<LoginResponse> {
-    const { id, accountId, username, firstName, lastName, refreshToken } =
-      ssoUser;
+  private async loginSsoUser(ssoUser: user): Promise<LoginResponse> {
+    const { id, accountId, username, firstName, lastName } = ssoUser;
+    const refreshToken =
+      await this.authenticationRepository.getOrCreateUserRefreshToken(id);
     const permissionsAndRoles =
       await this.authenticationRepository.getUserRolesAndPermissions(id);
     const { roles, permissions } = permissionsAndRoles;

@@ -24,6 +24,7 @@ describe('Google SSO', () => {
   };
   const repository = {
     getUserByProviderId: jest.fn(),
+    getOrCreateUserRefreshToken: jest.fn(),
     getUserRolesAndPermissions: jest.fn(),
     isEmailExist: jest.fn(),
     createSsoUserAccount: jest.fn(),
@@ -103,6 +104,9 @@ describe('Google SSO', () => {
     );
     googleReports({ email: 'user@gmail.test', email_verified: true });
     repository.getUserByProviderId.mockResolvedValue(ssoUser);
+    repository.getOrCreateUserRefreshToken.mockResolvedValue({
+      token: 'refresh',
+    });
     repository.getUserRolesAndPermissions.mockResolvedValue({
       roles: [],
       permissions: [],
@@ -153,6 +157,21 @@ describe('Google SSO', () => {
       expect(stateCookie(res)).toContain('Expires=Thu, 01 Jan 1970');
       expect(exchangeCode.mock.calls[0][1].code_verifier).toBe(
         cookie.split('.')[1],
+      );
+    });
+
+    it('logs in a user whose refresh token was removed by logout', async () => {
+      repository.getUserByProviderId.mockResolvedValue({
+        ...ssoUser,
+        refreshToken: null,
+      });
+      const { query, cookie } = await start();
+
+      const res = await callback(query.get('state'), cookie);
+
+      expect(res.headers.location).toBe(SUCCESS_URL);
+      expect(String(res.headers['set-cookie'])).toContain(
+        'refresh_token=refresh',
       );
     });
 

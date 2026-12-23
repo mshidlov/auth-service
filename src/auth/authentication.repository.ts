@@ -197,16 +197,32 @@ export class AuthenticationRepository {
   }
 
   async getOrCreateUserRefreshToken(id: bigint): Promise<refresh_token> {
-    return this.prismaService.refresh_token.upsert({
-      where: { userId: id },
-      update: {},
-      create: {
-        token: this.generateRefreshToken(),
-        user: {
-          connect: { id },
+    try {
+      return await this.prismaService.refresh_token.upsert({
+        where: { userId: id },
+        update: {},
+        create: {
+          token: this.generateRefreshToken(),
+          user: {
+            connect: { id },
+          },
         },
-      },
-    });
+      });
+    } catch (error) {
+      // On MySQL the upsert is a SELECT and an INSERT, so a concurrent login can store the token in between
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const existing = await this.prismaService.refresh_token.findUnique({
+          where: { userId: id },
+        });
+        if (existing) {
+          return existing;
+        }
+      }
+      throw error;
+    }
   }
 
   private generateRefreshToken() {
@@ -300,7 +316,6 @@ export class AuthenticationRepository {
   ): Promise<
     user & {
       account: account;
-      refreshToken: refresh_token;
     }
   > {
     return this.prismaService.user.findFirst({
@@ -314,7 +329,6 @@ export class AuthenticationRepository {
       },
       include: {
         account: true,
-        refreshToken: true,
       },
     });
   }
