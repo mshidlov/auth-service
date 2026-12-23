@@ -1,4 +1,4 @@
-export class UpdatePasswordDto{
-    newPassword: string;
-    oldPassword: string;
+export class UpdatePasswordDto {
+  newPassword: string;
+  oldPassword: string;
 }

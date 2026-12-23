@@ -1,5 +1,5 @@
-import {Param, ParseIntPipe} from "@nestjs/common";
+import { Param, ParseIntPipe } from '@nestjs/common';
 
 export function IntParam(paramName: string) {
-  return Param(paramName, ParseIntPipe)
+  return Param(paramName, ParseIntPipe);
 }
