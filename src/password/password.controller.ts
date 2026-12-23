@@ -12,7 +12,7 @@ import { JwtPayloadDto, PrivilegeEnum } from '../auth/entities';
 @Controller('user')
 export class PasswordController {
   private readonly logger = new Logger(PasswordController.name);
-  constructor(private passwordService: PasswordService) {}
+  constructor(private readonly passwordService: PasswordService) {}
 
   @ApiResponse({
     status: 200,

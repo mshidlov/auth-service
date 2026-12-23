@@ -5,7 +5,7 @@ import { UpdateUserDto } from './entities/update-user.dto';
 
 @Injectable()
 export class UserService {
-  constructor(private userRepository: UserRepository) {}
+  constructor(private readonly userRepository: UserRepository) {}
 
   async getUser(userId: number, accountId: number): Promise<UserDto> {
     const user = await this.userRepository.getUser(userId, accountId);

@@ -36,7 +36,7 @@ export interface Jwt {
 
 @Injectable()
 export class TokenService {
-  private options: {
+  private readonly options: {
     secretKey: string;
     expiresIn: string;
   };

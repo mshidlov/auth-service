@@ -4,7 +4,7 @@ import { user } from '../generated/prisma/client';
 
 @Injectable()
 export class UserRepository {
-  constructor(private prismaService: PrismaService) {}
+  constructor(private readonly prismaService: PrismaService) {}
 
   // BigInt() also rejects an undefined accountId, which Prisma would treat as "no filter"
   async getUser(id: number, accountId: number): Promise<user> {

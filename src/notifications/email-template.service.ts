@@ -14,7 +14,7 @@ export interface EmailTemplate {
 
 @Injectable()
 export class EmailTemplateService {
-  private templates: Map<EmailTemplateType, EmailTemplate> = new Map();
+  private readonly templates: Map<EmailTemplateType, EmailTemplate> = new Map();
 
   constructor() {
     this.templates.set('email-validation', {

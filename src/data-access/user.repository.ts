@@ -18,7 +18,7 @@ type transaction = Prisma.TransactionClient;
 @Injectable()
 export class UserRepository {
   private readonly logger = new Logger(UserRepository.name);
-  constructor(private prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async findOne(username: string): Promise<
     | (user & {

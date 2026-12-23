@@ -17,10 +17,10 @@ import { MailingService } from '../notifications/mailing.service';
 @Injectable()
 export class EmailService {
   constructor(
-    private emailConfig: EmailConfig,
-    private tokenService: TokenService,
-    private mailingService: MailingService,
-    private emailRepository: EmailRepository,
+    private readonly emailConfig: EmailConfig,
+    private readonly tokenService: TokenService,
+    private readonly mailingService: MailingService,
+    private readonly emailRepository: EmailRepository,
   ) {}
 
   async createEmail(

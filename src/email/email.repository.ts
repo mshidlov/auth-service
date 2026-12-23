@@ -7,8 +7,8 @@ import { PrismaService } from '../data-access';
 @Injectable()
 export class EmailRepository {
   constructor(
-    private emailConfig: EmailConfig,
-    private prismaService: PrismaService,
+    private readonly emailConfig: EmailConfig,
+    private readonly prismaService: PrismaService,
   ) {}
 
   async createEmail(

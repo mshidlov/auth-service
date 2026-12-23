@@ -46,9 +46,9 @@ export class AuthenticationService {
   };
 
   constructor(
-    private authUtils: AuthUtils,
-    private tokenService: TokenService,
-    private authenticationRepository: AuthenticationRepository,
+    private readonly authUtils: AuthUtils,
+    private readonly tokenService: TokenService,
+    private readonly authenticationRepository: AuthenticationRepository,
   ) {}
 
   async login(loginRequest: LoginRequest): Promise<LoginResponse> {
