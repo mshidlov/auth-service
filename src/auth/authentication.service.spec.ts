@@ -1,6 +1,8 @@
+import { UnauthorizedException } from '@nestjs/common';
 import { AuthenticationService } from './authentication.service';
 import { AuthenticationRepository } from './authentication.repository';
 import { AuthUtils } from './auth.util';
+import { SsoPayloadDto } from './entities';
 import { TokenPurpose } from './token-purpose';
 import { TokenService } from './token.service';
 
@@ -42,5 +44,69 @@ describe('AuthenticationService', () => {
       },
       TokenPurpose.ACCESS,
     );
+  });
+
+  describe('sso', () => {
+    const profile = {
+      id: 'google-id',
+      email: 'user@gmail.test',
+      verified: true,
+    } as SsoPayloadDto;
+    const sign = jest.fn();
+    const repository = {
+      getUserByProviderId: jest.fn(),
+      getUserRolesAndPermissions: jest.fn(),
+      getOrCreateUserRefreshToken: jest.fn(),
+      isEmailExist: jest.fn(),
+      createSsoUserAccount: jest.fn(),
+    };
+    const service = new AuthenticationService(
+      {} as AuthUtils,
+      { sign } as unknown as TokenService,
+      repository as unknown as AuthenticationRepository,
+    );
+    const existingUser = (status: object) => ({
+      id: 1n,
+      accountId: 10n,
+      isBlocked: false,
+      isDeleted: false,
+      refreshToken: { token: 'refresh' },
+      ...status,
+    });
+
+    beforeEach(() => {
+      jest.resetAllMocks();
+      sign.mockResolvedValue('jwt');
+      repository.getUserRolesAndPermissions.mockResolvedValue({
+        roles: [],
+        permissions: [],
+      });
+    });
+
+    it.each([
+      ['blocked', { isBlocked: true }],
+      ['deleted', { isDeleted: true }],
+    ])('rejects a %s user', async (_name, status) => {
+      repository.getUserByProviderId.mockResolvedValue(existingUser(status));
+
+      await expect(service.sso('GOOGLE', profile)).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      expect(sign).not.toHaveBeenCalled();
+      expect(repository.getOrCreateUserRefreshToken).not.toHaveBeenCalled();
+      expect(repository.isEmailExist).not.toHaveBeenCalled();
+      expect(repository.createSsoUserAccount).not.toHaveBeenCalled();
+    });
+
+    it('logs in a user who is neither blocked nor deleted', async () => {
+      repository.getUserByProviderId.mockResolvedValue(existingUser({}));
+
+      await expect(service.sso('GOOGLE', profile)).resolves.toMatchObject({
+        access_token: 'jwt',
+        refresh_token: 'refresh',
+        user: { id: 1 },
+      });
+    });
   });
 });
