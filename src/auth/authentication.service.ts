@@ -6,6 +6,7 @@ import {TokenPurpose} from "./token-purpose";
 import {parseAccessTokenPayload} from "./access-token-payload";
 import {AuthenticationRepository} from "./authentication.repository";
 import {
+    password,
     permission,
     refresh_token,
     privilege,
@@ -39,20 +40,15 @@ export class AuthenticationService {
 
     async login(loginRequest: LoginRequest): Promise<LoginResponse> {
         const user = await this.authenticationRepository.getUserByUsername(loginRequest.username);
-        if (!user ||
-            user.isBlocked ||
-            user.isDeleted ||
-            !(await this.authUtils.isPasswordCorrect(
-                user.password.password,
-                user.password.salt,
-                user.password.iterations,
-                loginRequest.password))) {
+        if (!await this.isLoginAccepted(user, loginRequest.password)) {
             throw new UnauthorizedException('Invalid login credentials provided.');
         }
 
         if (this.configurations.emails.verificationIsRequired && !user.isVerified) {
             throw new ForbiddenException('Please validate your email');
         }
+
+        await this.upgradePasswordHash(user.password, loginRequest.password);
 
         const refreshToken = await this.authenticationRepository.getOrCreateUserRefreshToken(user.id);
         const permissionsAndRoles =
@@ -80,6 +76,41 @@ export class AuthenticationService {
                 roles: permissionsAndRoles.roles,
             },
         };
+    }
+
+    /**
+     * The password is missing for an unknown username and for accounts that only use Google.
+     * A rejection that was cheap to reach gets an extra hash: otherwise a fast answer
+     * would tell which usernames exist, or that the password of a blocked account is right.
+     */
+    private async isLoginAccepted(found: (user & { password: password }) | null, attempt: string): Promise<boolean> {
+        const saved = found?.password;
+        const accepted = !!saved
+            && await this.authUtils.isPasswordCorrect(saved, attempt)
+            && !found.isBlocked
+            && !found.isDeleted;
+        if (!accepted && (!saved || this.authUtils.isCheapToCheck(saved))) {
+            await this.authUtils.hashPassword(attempt);
+        }
+        return accepted;
+    }
+
+    /** Replaces an outdated hash while the plain password is at hand; never fails the login. */
+    private async upgradePasswordHash(saved: password, plainPassword: string): Promise<void> {
+        if (!this.authUtils.needsRehash(saved)) {
+            return;
+        }
+        try {
+            const replaced = await this.authenticationRepository.replacePasswordHash(
+                saved,
+                await this.authUtils.hashPassword(plainPassword),
+            );
+            if (replaced) {
+                this.logger.log(`Upgraded the password hash of user ${saved.userId}`);
+            }
+        } catch (error) {
+            this.logger.error(`Failed to upgrade the password hash of user ${saved.userId}: ${error.message}`);
+        }
     }
 
     async signup(password: string, username: string, email?: string): Promise<LoginResponse> {
