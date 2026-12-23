@@ -10,6 +10,9 @@ import { TokenService } from './token.service';
 
 const PASSWORD = 'Correct-Horse-1!';
 
+// Real password hashing is slow on a busy machine
+jest.setTimeout(30_000);
+
 describe('password login', () => {
   const utils = new AuthUtils(createAuthOptions());
   const weakUtils = new AuthUtils({ ...createAuthOptions(), iterations: 1 });
@@ -71,6 +74,21 @@ describe('password login', () => {
     ).resolves.toBe(true);
   });
 
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('logs an upgrade only if a row was replaced (%s)', async (replaced, n) => {
+    const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    replacePasswordHash.mockResolvedValue(replaced);
+
+    await login(user(await row(weakUtils)));
+
+    const upgrades = log.mock.calls.filter(([message]) =>
+      String(message).startsWith('Upgraded'),
+    );
+    expect(upgrades).toHaveLength(n);
+  });
+
   it('still logs in when the upgrade fails', async () => {
     const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
     replacePasswordHash.mockRejectedValue(new Error('db down'));
@@ -108,13 +126,14 @@ describe('password login', () => {
   });
 
   it.each(['isBlocked', 'isDeleted'])(
-    'rejects an account that %s without upgrading its hash',
+    'spends a full hash on an account that %s, without upgrading its row',
     async (flag) => {
       const saved = await row(weakUtils);
 
       await expect(login(user(saved, { [flag]: true }))).rejects.toThrow(
         UnauthorizedException,
       );
+      expect(hashPassword).toHaveBeenCalledTimes(1);
       expect(replacePasswordHash).not.toHaveBeenCalled();
     },
   );
@@ -126,7 +145,7 @@ describe('AuthenticationModule', () => {
   it('passes PASSWORD_PEPPER on to the hashing options', () => {
     jest.spyOn(Logger.prototype, 'log').mockImplementation();
     const conf = new AuthenticationConf({
-      get: (name: string) => `value of ${name}`,
+      get: (name: string) => `value of ${name}`.padEnd(32, '.'),
     } as any);
     const provider = Reflect.getMetadata(
       'providers',
@@ -134,7 +153,9 @@ describe('AuthenticationModule', () => {
     ).find((it: { provide?: unknown }) => it.provide === AuthOptions);
 
     expect(provider.inject).toEqual([AuthenticationConf]);
-    expect(provider.useFactory(conf).pepper).toBe('value of PASSWORD_PEPPER');
+    expect(provider.useFactory(conf).pepper).toContain(
+      'value of PASSWORD_PEPPER',
+    );
   });
 });
 

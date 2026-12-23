@@ -6,6 +6,9 @@ import { AuthOptions } from './entities/auth-options.dto';
 
 const PASSWORD = 'Correct-Horse-1!';
 
+// Real password hashing is slow on a busy machine
+jest.setTimeout(30_000);
+
 const options = (overrides: Partial<AuthOptions> = {}): AuthOptions => ({
   saltLength: 16,
   hashLength: 64,

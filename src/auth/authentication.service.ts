@@ -40,9 +40,7 @@ export class AuthenticationService {
 
     async login(loginRequest: LoginRequest): Promise<LoginResponse> {
         const user = await this.authenticationRepository.getUserByUsername(loginRequest.username);
-        // Checked first, so that every rejection takes the time of a full hash
-        const passwordMatches = await this.verifyPassword(user?.password, loginRequest.password);
-        if (!passwordMatches || user.isBlocked || user.isDeleted) {
+        if (!await this.isLoginAccepted(user, loginRequest.password)) {
             throw new UnauthorizedException('Invalid login credentials provided.');
         }
 
@@ -81,16 +79,20 @@ export class AuthenticationService {
     }
 
     /**
-     * `saved` is missing for an unknown username and for accounts that only use Google.
-     * Those, and rows that are cheap to check, get an extra hash on failure:
-     * otherwise a fast answer would tell which usernames exist.
+     * The password is missing for an unknown username and for accounts that only use Google.
+     * A rejection that was cheap to reach gets an extra hash: otherwise a fast answer
+     * would tell which usernames exist, or that the password of a blocked account is right.
      */
-    private async verifyPassword(saved: password | null | undefined, attempt: string): Promise<boolean> {
-        const matches = !!saved && await this.authUtils.isPasswordCorrect(saved, attempt);
-        if (!matches && (!saved || this.authUtils.isCheapToCheck(saved))) {
+    private async isLoginAccepted(found: (user & { password: password }) | null, attempt: string): Promise<boolean> {
+        const saved = found?.password;
+        const accepted = !!saved
+            && await this.authUtils.isPasswordCorrect(saved, attempt)
+            && !found.isBlocked
+            && !found.isDeleted;
+        if (!accepted && (!saved || this.authUtils.isCheapToCheck(saved))) {
             await this.authUtils.hashPassword(attempt);
         }
-        return matches;
+        return accepted;
     }
 
     /** Replaces an outdated hash while the plain password is at hand; never fails the login. */
