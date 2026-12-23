@@ -1,8 +1,18 @@
-import {IsEmail, IsNotEmpty, IsOptional, IsString, IsStrongPassword} from "class-validator";
+import {IsEmail, IsNotEmpty, IsOptional, IsString, IsStrongPassword, Matches, MaxLength} from "class-validator";
+
+// Length of the user.username column (Prisma's default VARCHAR for MySQL)
+export const USERNAME_MAX_LENGTH = 191;
+
+// Google accounts use their email address as username, so names chosen at signup
+// must not look like one. The small and fullwidth forms are listed because
+// MySQL's utf8mb4_unicode_ci collation treats them as equal to "@".
+const NO_AT_SIGN = /^[^@\uFE6B\uFF20]*$/;
 
 export class SignupRequest {
     @IsString()
     @IsNotEmpty()
+    @MaxLength(USERNAME_MAX_LENGTH)
+    @Matches(NO_AT_SIGN, {message: 'username must not contain "@"'})
     username: string;
 
     @IsEmail()
