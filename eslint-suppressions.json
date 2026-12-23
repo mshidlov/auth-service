@@ -61,9 +61,6 @@
     "local/handler-logging": {
       "count": 3
     },
-    "local/no-sensitive-log": {
-      "count": 1
-    },
     "local/route-params": {
       "count": 1
     }

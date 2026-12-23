@@ -6,10 +6,12 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
+import { inspect } from 'node:util';
 import { AuthenticationConf } from './authentication.conf';
 import { AuthenticationController } from './authentication.controller';
 import { AuthenticationService } from './authentication.service';
 import { JwtGuard } from './guards/jwt.guard';
+import { Prisma } from '../generated/prisma/client';
 
 describe('authentication logging', () => {
   let logged: unknown[][];
@@ -107,6 +109,74 @@ describe('authentication logging', () => {
         expect(output()).not.toContain(credentials.username);
       },
     );
+
+    describe('a failed Google sign-in', () => {
+      const profile = {
+        id: 'google-id-1',
+        username: 'jane@gmail.test',
+        email: 'jane@gmail.test',
+        firstName: 'Jane',
+        lastName: 'Roe',
+        verified: true,
+      };
+      const failWith = async (error: Error) => {
+        const redirect = jest.fn();
+        const subject = new AuthenticationController(
+          {
+            sso_error_page_url: 'https://app.test/error',
+          } as AuthenticationConf,
+          {
+            sso: () => Promise.reject(error),
+          } as unknown as AuthenticationService,
+        );
+        await subject.googleAuthRedirect(profile, { redirect });
+        expect(redirect).toHaveBeenCalledTimes(1);
+        // Unlike JSON.stringify, inspect also shows the message and stack of an error
+        return inspect(logged, { depth: null });
+      };
+
+      it('logs the Google id and the reason, not the email', async () => {
+        const text = await failWith(
+          new UnauthorizedException('Email is already taken.'),
+        );
+
+        expect(text).toContain('google-id-1');
+        expect(text).toContain('Email is already taken.');
+        expect(text).not.toContain('jane@gmail.test');
+      });
+
+      it('logs no profile data that a database error quotes', async () => {
+        const originalMessage =
+          "Duplicate entry 'jane@gmail.test' for key 'user.user_username_key'";
+        const text = await failWith(
+          new Prisma.PrismaClientKnownRequestError(
+            `Invalid create() invocation: { firstName: "Jane" }\n${originalMessage}`,
+            {
+              code: 'P2002',
+              clientVersion: '7',
+              meta: {
+                modelName: 'user',
+                driverAdapterError: {
+                  cause: {
+                    originalCode: '1062',
+                    originalMessage,
+                    constraint: { index: 'user_username_key' },
+                  },
+                },
+              },
+            },
+          ),
+        );
+
+        expect(text).toContain('PrismaClientKnownRequestError');
+        expect(text).toContain('P2002');
+        expect(text).toContain('1062');
+        expect(text).toContain('user_username_key');
+        expect(text).toContain('authentication.logging.spec.ts');
+        expect(text).not.toContain('jane@gmail.test');
+        expect(text).not.toContain('Jane');
+      });
+    });
   });
 
   it('a failed logout does not log the refresh token', async () => {
