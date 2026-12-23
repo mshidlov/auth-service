@@ -1,4 +1,5 @@
 import { ConsoleLogger, LogLevel } from '@nestjs/common';
+import { requestLogPrefix } from './request-context';
 
 /**
  * Escapes line breaks and other control characters, so that a value taken from
@@ -27,14 +28,19 @@ function indentContinuationLines(value: string): string {
 /**
  * Nest's console logger with protection against log injection: a text message
  * always takes one line, and the extra lines of errors, objects and stack
- * traces are indented so they cannot pass for separate log entries.
+ * traces are indented so they cannot pass for separate log entries. Messages
+ * logged during a request start with its id, client address and user id.
  */
 export class SingleLineLogger extends ConsoleLogger {
   protected stringifyMessage(message: unknown, logLevel: LogLevel) {
     const resolved = this.resolveMessage(message);
     return typeof resolved === 'string'
-      ? super.stringifyMessage(escapeControlCharacters(resolved), logLevel)
-      : indentContinuationLines(super.stringifyMessage(resolved, logLevel));
+      ? super.stringifyMessage(
+          requestLogPrefix() + escapeControlCharacters(resolved),
+          logLevel,
+        )
+      : requestLogPrefix() +
+          indentContinuationLines(super.stringifyMessage(resolved, logLevel));
   }
 
   protected printStackTrace(stack: string) {

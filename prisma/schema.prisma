@@ -136,6 +136,8 @@ model permission {
   name            String
   resource        String
   privilege       privilege
+  /// Whether signup grants this permission to the owner of every new account
+  grantedToOwners Boolean           @default(false)
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
   rolePermissions role_permission[]
