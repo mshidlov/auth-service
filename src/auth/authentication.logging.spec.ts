@@ -74,7 +74,7 @@ describe('authentication logging', () => {
         };
         const subject = controller({ [action]: async () => result });
 
-        await subject[action](credentials as any, response);
+        await subject[action](credentials, response);
 
         expect(output()).toContain('successful for user 7');
         expect(output()).not.toContain(credentials.username);
@@ -90,9 +90,9 @@ describe('authentication logging', () => {
           },
         });
 
-        await expect(
-          subject[action](credentials as any, response),
-        ).rejects.toThrow('denied');
+        await expect(subject[action](credentials, response)).rejects.toThrow(
+          'denied',
+        );
 
         expect(output()).toContain('failed');
         expect(output()).not.toContain(credentials.username);

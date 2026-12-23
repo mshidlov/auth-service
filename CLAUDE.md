@@ -12,8 +12,10 @@ npm run db:generate          # prisma generate -> src/generated/prisma (gitignor
 npm run db:migrate           # prisma migrate dev (needs a reachable MySQL in DATABASE_URL)
 npm run build                # prisma generate (prebuild hook) + nest build -> dist/
 npm run start:dev            # watch mode; listens on fixed port 8080
-npm run lint                 # eslint --fix  (REWRITES files)
-npm run format               # prettier --write (REWRITES files)
+npm run lint                 # eslint, read-only (CI runs this)
+npm run lint:fix             # eslint --fix (rewrites files)
+npm run format:check         # prettier --check, read-only (CI runs this)
+npm run format               # prettier --write (rewrites files)
 npm test                     # jest (run as node --experimental-vm-modules ...), rootDir=src, matches *.spec.ts
 npm test -- src/path/to/file.spec.ts -t "test name" --reporters=default   # single test
 npm run test:e2e             # same, with --config test/jest-e2e.json
@@ -24,13 +26,14 @@ State of these commands as of writing (verified):
 - **Build** passes.
 - **Unit tests**: specs sit next to the code they cover (`src/**/*.spec.ts`); `npm test` passes. `@suites/unit` (with `@suites/doubles.jest` and `@suites/di.nestjs`; the successor of Automock) is the installed mocking helper. Jest can only `require()` the ESM-only Nest 12 packages on Node >= 24.9 **with** `--experimental-vm-modules`, which is why the test scripts call `node --experimental-vm-modules node_modules/jest/bin/jest.js`; a bare `npx jest` fails with "Must use import to load ES Module". The jest config uses `jest-html-reporters` with `openReport: true`, which opens a browser after every run — pass `--reporters=default` locally. The `html-report/` output is what CI publishes to GitHub Pages.
 - **E2E**: `test/app.e2e-spec.ts` is untouched Nest boilerplate (expects `GET /` → `Hello World!`, a route that doesn't exist) and boots the full `AppModule`, so it needs all env vars and a database.
-- **Lint/format**: most of `src/` is not Prettier-formatted (4-space indent, double quotes vs. the configured `singleQuote` + `trailingComma: all`). `npm run lint` / `npm run format` will rewrite ~55 files. After its auto-fix pass `npm run lint` exits clean; parameters that are intentionally unused are prefixed with `_` (`argsIgnorePattern`). To keep diffs focused, check without writing (`npx eslint "{src,test}/**/*.ts"`, `npx prettier --check <files>`) and format only files you touch. On a Windows checkout with `core.autocrlf=true`, Prettier additionally flags every line for CRLF.
+- **Lint/format**: both checks pass. ESLint uses typescript-eslint's type-checked rules, so run `npm run db:generate` first; without the generated client it reports false `no-unsafe-*` errors. Prettier runs separately, not through ESLint. Violations that predate a rule are frozen per file in `eslint-suppressions.json`: never add to it to get new code past the linter. After fixing old ones, `npm run lint` fails until you run `npm run lint -- --prune-suppressions`. Intentionally unused parameters are prefixed with `_` (`argsIgnorePattern`).
+- **Lint hook**: `.claude/settings.json` runs `.claude/hooks/lint-edited-file.mjs` after each `Edit`/`Write`. It formats and lints that one file and reports errors back to Claude. Edits made through a shell command do not trigger it.
 - **Docker**: `Dockerfile` does `COPY /resorces ./resorces`, but no such directory exists in the repo, so `docker build` fails until that is resolved.
 
 - **Overrides**: `overrides` in `package.json` force patched `glob`, `minimatch`, `effect` and `mysql2` under the dev tooling (Jest, Nest CLI, Prisma CLI) so `npm audit` stays clean. Drop an entry once the tool depends on a fixed version itself.
 - **Held back**: `typescript` stays on 6.x (ts-jest, typescript-eslint, `@nestjs/swagger` and `@nestjs/schematics` do not accept 7 yet), which also keeps `ts-loader` on 9.x. `prisma`'s `latest` dist-tag is an 8.0 release candidate; keep `prisma` on the same version as `@prisma/client`.
 
-CI (`.github/workflows/code-validation.yaml`, on PRs): `npm ci` → build → test → lint → format.
+CI (`.github/workflows/code-validation.yaml`, on PRs): `npm ci` → build → test → lint → format check. No step rewrites files.
 
 ## Runtime configuration
 
@@ -56,7 +59,7 @@ There is no `ConfigModule.forRoot()` and no dotenv: the app does **not** load `.
 
 ### Feature layout
 
-Each feature directory follows `*.controller.ts` → `*.service.ts` → `*.repository.ts`, with `entities/` holding request/response DTOs (class-validator + `@nestjs/swagger` decorators) and `*.conf.ts` / `*.config.ts` wrapping `ConfigService`. Repositories are the only layer that talks to Prisma. Controllers log attempt/success/failure around each service call and rethrow. Never log tokens, secrets or submitted usernames. `main.ts` installs `SingleLineLogger` (`src/logging`), which escapes control characters in messages; `console.*` bypasses it, so log through Nest's `Logger`.
+Each feature directory follows `*.controller.ts` → `*.service.ts` → `*.repository.ts`, with `entities/` holding request/response DTOs (class-validator + `@nestjs/swagger` decorators) and `*.conf.ts` / `*.config.ts` wrapping `ConfigService`. Repositories are the only layer that talks to Prisma; ESLint enforces this (`no-restricted-imports`), and other files may only `import type` Prisma models. Controllers log attempt/success/failure around each service call and rethrow. Never log tokens, secrets or submitted usernames. `main.ts` installs `SingleLineLogger` (`src/logging`), which escapes control characters in messages; `console.*` bypasses it, so log through Nest's `Logger`.
 
 `PrismaService` is provided globally by `DataAccessModule`, but `AuthenticationModule` and `UserModule` also list it in their own `providers`, creating extra client instances. `AuthOptions` is likewise provided as an identical literal in both `AppModule` and `AuthenticationModule` — change both.
 

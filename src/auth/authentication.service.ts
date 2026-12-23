@@ -15,7 +15,7 @@ import {
 import { AuthUtils } from './auth.util';
 import { TokenService } from './token.service';
 import { AuthenticationRepository } from './authentication.repository';
-import {
+import type {
   permission,
   refresh_token,
   privilege,

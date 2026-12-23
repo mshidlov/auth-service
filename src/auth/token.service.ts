@@ -60,7 +60,7 @@ export class TokenService {
             if (error) {
               reject(error);
             }
-            resolve(decoded as Jwt);
+            resolve(decoded);
           }
         },
       ),
@@ -82,7 +82,7 @@ export class TokenService {
           if (error) {
             reject(error);
           }
-          resolve(decoded as Jwt);
+          resolve(decoded);
         },
       );
     });

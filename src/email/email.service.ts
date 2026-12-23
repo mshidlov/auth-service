@@ -9,7 +9,7 @@ import { EmailAddressDto } from './entities';
 import { EmailRepository } from './email.repository';
 import { EmailConfig } from './email.config';
 import { TokenService } from '../auth/token.service';
-import { user, user_email } from '../generated/prisma/client';
+import type { user, user_email } from '../generated/prisma/client';
 import { LimitationExceedException, UniqueException } from './exceptions';
 import { MailingService } from '../notifications/mailing.service';
 
