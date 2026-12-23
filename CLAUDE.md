@@ -19,6 +19,7 @@ npm run format:check         # prettier --check, read-only (CI runs this)
 npm run format               # prettier --write (rewrites files)
 npm test                     # jest (run as node --experimental-vm-modules ...), rootDir=src, matches *.spec.ts
 npm test -- src/path/to/file.spec.ts -t "test name" --reporters=default   # single test
+npm run test:migrations      # applies prisma/migrations to a real MySQL; the DATABASE_URL user must be allowed to create databases
 npm run test:e2e             # same, with --config test/jest-e2e.json
 ```
 
@@ -34,7 +35,7 @@ State of these commands as of writing (verified):
 - **Overrides**: `overrides` in `package.json` force patched `glob`, `minimatch`, `effect` and `mysql2` under the dev tooling (Jest, Nest CLI, Prisma CLI) so `npm audit` stays clean. Drop an entry once the tool depends on a fixed version itself.
 - **Held back**: `typescript` stays on 6.x (ts-jest, typescript-eslint, `@nestjs/swagger` and `@nestjs/schematics` do not accept 7 yet), which also keeps `ts-loader` on 9.x. `prisma`'s `latest` dist-tag is an 8.0 release candidate; keep `prisma` on the same version as `@prisma/client`.
 
-CI (`.github/workflows/code-validation.yaml`, on PRs): `npm ci` → build → test → test:lint-rules → lint → format check, plus a parallel job that builds the Docker image. No step rewrites files.
+CI (`.github/workflows/code-validation.yaml`, on PRs): `npm ci` → build → test → test:lint-rules → lint → format check, plus parallel jobs that run `test:migrations` against MySQL 8.4 and build the Docker image. No step rewrites files.
 
 ## Runtime configuration
 
@@ -91,7 +92,7 @@ Each feature directory follows `*.controller.ts` → `*.service.ts` → `*.repos
 - Every id is `BigInt`. JSON cannot serialize BigInt and JWT claims are numbers, so services convert with `Number(...)` on the way out and repositories with `BigInt(...)` on the way in.
 - Tenancy/RBAC: `account` owns `user`s and `role`s; `user_role` joins users to roles; `role_permission` joins roles to global `permission` rows (`resource` + `privilege` enum `C|R|U|D`).
 - `password_history` has no relation or autoincrement; rows are copied from `password` when it is replaced.
-- **The migrations are behind the schema**: `prisma/migrations` still creates `user.email` and has no `username` column or `user_email` table. `npm run db:migrate` will generate a catch-up migration.
+- After editing `schema.prisma`, commit a migration with it (`npm run db:migrate`). `npm run test:migrations` fails when the migrated database differs from the schema. The catch-up migration turned `user.email` into `username` plus a primary `user_email` row, so usernames of accounts that old may contain `@`.
 
 ## Conventions
 
