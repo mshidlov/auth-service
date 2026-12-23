@@ -560,10 +560,5 @@
     "local/no-duplicate-mapper": {
       "count": 1
     }
-  },
-  "test/app.e2e-spec.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    }
   }
 }
