@@ -3,6 +3,8 @@ import {IsEmail, IsNotEmpty, IsOptional, IsString, IsStrongPassword, Matches, Ma
 // Length of the user.username column (Prisma's default VARCHAR for MySQL)
 export const USERNAME_MAX_LENGTH = 191;
 
+export const PASSWORD_MAX_LENGTH = 128;
+
 // Google accounts use their email address as username, so names chosen at signup
 // must not look like one. The small and fullwidth forms are listed because
 // MySQL's utf8mb4_unicode_ci collation treats them as equal to "@".
@@ -20,6 +22,7 @@ export class SignupRequest {
     @IsNotEmpty()
     email?: string;
 
+    @MaxLength(PASSWORD_MAX_LENGTH)
     @IsStrongPassword(
         {
             minLength: 8,

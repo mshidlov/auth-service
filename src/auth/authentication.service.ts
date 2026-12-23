@@ -4,6 +4,7 @@ import {AuthUtils} from "./auth.util";
 import {TokenService} from "./token.service";
 import {AuthenticationRepository} from "./authentication.repository";
 import {
+    password,
     permission,
     refresh_token,
     privilege,
@@ -37,20 +38,17 @@ export class AuthenticationService {
 
     async login(loginRequest: LoginRequest): Promise<LoginResponse> {
         const user = await this.authenticationRepository.getUserByUsername(loginRequest.username);
-        if (!user ||
-            user.isBlocked ||
-            user.isDeleted ||
-            !(await this.authUtils.isPasswordCorrect(
-                user.password.password,
-                user.password.salt,
-                user.password.iterations,
-                loginRequest.password))) {
+        // Checked first, so that every rejection takes the time of a full hash
+        const passwordMatches = await this.verifyPassword(user?.password, loginRequest.password);
+        if (!passwordMatches || user.isBlocked || user.isDeleted) {
             throw new UnauthorizedException('Invalid login credentials provided.');
         }
 
         if (this.configurations.emails.verificationIsRequired && !user.isVerified) {
             throw new ForbiddenException('Please validate your email');
         }
+
+        await this.upgradePasswordHash(user.password, loginRequest.password);
 
         const refreshToken = await this.authenticationRepository.getOrCreateUserRefreshToken(user.id);
         const permissionsAndRoles =
@@ -78,6 +76,35 @@ export class AuthenticationService {
                 roles: permissionsAndRoles.roles,
             },
         };
+    }
+
+    /**
+     * `saved` is missing for an unknown username and for accounts that only use Google.
+     * Those, and rows with an outdated (cheap) hash, get an extra hash on failure:
+     * otherwise a fast answer would tell which usernames exist.
+     */
+    private async verifyPassword(saved: password | null | undefined, attempt: string): Promise<boolean> {
+        const matches = !!saved && await this.authUtils.isPasswordCorrect(saved, attempt);
+        if (!matches && (!saved || this.authUtils.needsRehash(saved))) {
+            await this.authUtils.hashPassword(attempt);
+        }
+        return matches;
+    }
+
+    /** Replaces an outdated hash while the plain password is at hand; never fails the login. */
+    private async upgradePasswordHash(saved: password, plainPassword: string): Promise<void> {
+        if (!this.authUtils.needsRehash(saved)) {
+            return;
+        }
+        try {
+            await this.authenticationRepository.replacePasswordHash(
+                saved,
+                await this.authUtils.hashPassword(plainPassword),
+            );
+            this.logger.log(`Upgraded the password hash of user ${saved.userId}`);
+        } catch (error) {
+            this.logger.error(`Failed to upgrade the password hash of user ${saved.userId}: ${error.message}`);
+        }
     }
 
     async signup(password: string, username: string, email?: string): Promise<LoginResponse> {
