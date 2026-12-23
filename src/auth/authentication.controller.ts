@@ -16,6 +16,7 @@ import {Response, Request} from "express";
 import {ProfilePayload} from "./decorators";
 import {AuthGuard} from "@nestjs/passport";
 import {AuthenticationConf} from "./authentication.conf";
+import {GoogleRedirectGuard} from "./guards";
 
 @Controller()
 export class AuthenticationController{
@@ -130,7 +131,7 @@ export class AuthenticationController{
     }
 
     @Get('google/redirect')
-    @UseGuards(AuthGuard('google'))
+    @UseGuards(GoogleRedirectGuard)
     async googleAuthRedirect(@ProfilePayload() profile: SsoPayloadDto, @Res() res): Promise<void> {
         if (!profile?.id) {
             this.logger.error('Error in Google authentication: profile is empty');
