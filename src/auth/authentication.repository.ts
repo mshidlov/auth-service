@@ -159,11 +159,12 @@ export class AuthenticationRepository {
     }
 
     async deleteRefreshToken(userId: number, refresh_token: string): Promise<refresh_token> {
+        this.assertTokenIsString(refresh_token);
         return this.prismaService.$transaction(async (connection)=>{
             const found = await connection.refresh_token.findFirst({
                 where: {
                     userId,
-                    token: refresh_token,
+                    token: { equals: refresh_token },
                 },
             });
             if (!found) {
@@ -264,14 +265,22 @@ export class AuthenticationRepository {
 
     }
 
-    getRefreshToken(
+    // Prisma reads an object as a filter and ignores undefined, so neither may reach a query
+    private assertTokenIsString(token: unknown): void {
+        if (typeof token !== 'string') {
+            throw new UnauthorizedException('Invalid refresh token provided.');
+        }
+    }
+
+    async getRefreshToken(
         userId: number,
         token: string,
     ): Promise<(refresh_token & { user: user }) | null> {
+        this.assertTokenIsString(token);
         return this.prismaService.refresh_token.findFirst({
             where: {
                 userId: BigInt(userId),
-                token,
+                token: { equals: token },
             },
             include: {
                 user: true,

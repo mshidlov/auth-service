@@ -65,10 +65,11 @@ export class AuthenticationController{
     async logout(@Param('userId', ParseIntPipe) userId: number,
                  @Req() req: Request,
                   @Res({ passthrough: true }) response:Response):Promise<void>{
-        if(!(req.cookies.refresh_token && req.cookies.access_token)){
+        const cookies = this.tokenCookies(req);
+        if(!cookies){
             return
         }
-        await this.authenticationService.logout(req.cookies.access_token, req.cookies.refresh_token,userId);
+        await this.authenticationService.logout(cookies.access_token, cookies.refresh_token,userId);
         this.clearCookies(response);
         return;
     }
@@ -78,14 +79,12 @@ export class AuthenticationController{
         @Req() req: Request,
         @Res({ passthrough: true }) res: Response,
     ): Promise<Omit<LoginResponse, 'user'>> {
-        if(!(req.cookies.refresh_token && req.cookies.access_token) && !(req.headers['x-refresh-token'] && req.headers.authorization)){
+        const cookies = this.tokenCookies(req);
+        if(!cookies && !(req.headers['x-refresh-token'] && req.headers.authorization)){
             throw new UnauthorizedException("Action is not allowed")
         }
         const { access_token, refresh_token } = await this.authenticationService.refresh({
-            cookies: req.cookies.access_token && req.cookies.refresh_token ? {
-                access_token: req.cookies.access_token,
-                refresh_token: req.cookies.refresh_token,
-            } : undefined,
+            cookies,
             headers: req.headers.authorization && req.headers['x-refresh-token'] ? {
                 access_token: req.headers.authorization,
                 refresh_token: req.headers['x-refresh-token'] as string,
@@ -96,6 +95,15 @@ export class AuthenticationController{
             access_token,
             refresh_token,
         };
+    }
+
+    /** The token cookies, if both are usable. cookie-parser can also produce values that are not strings. */
+    private tokenCookies(req: Request): { access_token: string; refresh_token: string } | undefined {
+        const { access_token, refresh_token } = req.cookies;
+        if (typeof access_token !== 'string' || typeof refresh_token !== 'string' || !access_token || !refresh_token) {
+            return undefined;
+        }
+        return { access_token, refresh_token };
     }
 
     private setCookies(
