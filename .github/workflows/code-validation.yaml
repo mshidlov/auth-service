@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
 
-# The job only checks out the code and runs npm scripts, so the token stays read-only
+# The jobs only check out the code, run npm scripts and build the image, so the token stays read-only
 permissions:
   contents: read
 
@@ -36,3 +36,18 @@ jobs:
 
       - name: Check Format
         run: npm run format:check
+
+  docker-image:
+    name: Build Docker Image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Image
+        run: docker build --tag auth-service:ci .
+
+      # Loads the compiled app and its native modules without starting it, so no database is needed
+      - name: Load App In Image
+        run: >-
+          docker run --rm --env JWT_SECRET=ci-only-placeholder-not-a-real-secret
+          auth-service:ci node -e "require('./dist/app.module')"

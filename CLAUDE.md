@@ -29,12 +29,12 @@ State of these commands as of writing (verified):
 - **E2E**: `test/app.e2e-spec.ts` is untouched Nest boilerplate (expects `GET /` → `Hello World!`, a route that doesn't exist) and boots the full `AppModule`, so it needs all env vars and a database.
 - **Lint/format**: both checks pass. ESLint uses typescript-eslint's type-checked rules, so run `npm run db:generate` first; without the generated client it reports false `no-unsafe-*` errors. Prettier runs separately, not through ESLint. The project's conventions are ESLint rules too (`eslint-rules/config.js`, custom ones under `local/`). Violations that predate a rule are frozen in `eslint-suppressions.json` as a count per file and rule, so replacing an old violation with a new one of the same rule goes unnoticed: never add to it to get new code past the linter. After fixing old ones, `npm run lint` fails until you run `npm run lint -- --prune-suppressions`. Intentionally unused parameters are prefixed with `_` (`argsIgnorePattern`).
 - **Lint hook**: `.claude/settings.json` runs `.claude/hooks/lint-edited-file.mjs` after each `Edit`/`Write`. It formats and lints that one file and reports errors back to Claude. Edits made through a shell command do not trigger it.
-- **Docker**: `Dockerfile` does `COPY /resorces ./resorces`, but no such directory exists in the repo, so `docker build` fails until that is resolved.
+- **Docker**: `docker build .` builds the production image. CI builds it on every PR and loads the compiled app in it, without starting the server.
 
 - **Overrides**: `overrides` in `package.json` force patched `glob`, `minimatch`, `effect` and `mysql2` under the dev tooling (Jest, Nest CLI, Prisma CLI) so `npm audit` stays clean. Drop an entry once the tool depends on a fixed version itself.
 - **Held back**: `typescript` stays on 6.x (ts-jest, typescript-eslint, `@nestjs/swagger` and `@nestjs/schematics` do not accept 7 yet), which also keeps `ts-loader` on 9.x. `prisma`'s `latest` dist-tag is an 8.0 release candidate; keep `prisma` on the same version as `@prisma/client`.
 
-CI (`.github/workflows/code-validation.yaml`, on PRs): `npm ci` → build → test → test:lint-rules → lint → format check. No step rewrites files.
+CI (`.github/workflows/code-validation.yaml`, on PRs): `npm ci` → build → test → test:lint-rules → lint → format check, plus a parallel job that builds the Docker image. No step rewrites files.
 
 ## Runtime configuration
 

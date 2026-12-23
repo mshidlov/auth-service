@@ -14,7 +14,6 @@ COPY *.json ./
 COPY prisma.config.ts ./
 COPY /src ./src
 COPY /prisma ./prisma
-COPY /resorces ./resorces
 RUN npm run db:generate
 RUN npm run build
 RUN rm -rf node_modules
