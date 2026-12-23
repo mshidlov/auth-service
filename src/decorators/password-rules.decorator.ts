@@ -4,6 +4,7 @@ import {
   type ValidationArguments,
 } from 'class-validator';
 import { isCommonPassword } from './common-passwords';
+import { PASSWORD_MAX_LENGTH } from './password-max-length';
 
 // Shorter values occur in too many unrelated passwords
 const MIN_COMPARED_LENGTH = 4;
@@ -26,7 +27,8 @@ export function IsNotCommonPassword(): PropertyDecorator {
 
 /**
  * Rejects a value that contains the value of another property, ignoring case.
- * Values under 4 characters in that property are not compared.
+ * Values under 4 characters in that property are not compared, and neither is
+ * anything over the maximum password length: that is left to MaxLength.
  */
 export function DoesNotContainProperty(property: string): PropertyDecorator {
   return ValidateBy({
@@ -39,6 +41,9 @@ export function DoesNotContainProperty(property: string): PropertyDecorator {
           typeof value !== 'string' ||
           typeof other !== 'string' ||
           other.length < MIN_COMPARED_LENGTH ||
+          // The search is slow for some long inputs
+          value.length > PASSWORD_MAX_LENGTH ||
+          other.length > PASSWORD_MAX_LENGTH ||
           !value.toLowerCase().includes(other.toLowerCase())
         );
       },

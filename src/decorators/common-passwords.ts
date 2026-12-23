@@ -1,3 +1,5 @@
+import { PASSWORD_MAX_LENGTH } from './password-max-length';
+
 // Words, names and keyboard patterns that people commonly build passwords on.
 // Hand-written and deliberately short: this is not breach data. Lower case
 // letters and digits only.
@@ -61,26 +63,31 @@ const SUBSTITUTIONS: Record<string, string> = {
 const toPattern = (word: string) =>
   [...word].map((char) => `[${char}${SUBSTITUTIONS[char] ?? ''}]`).join('');
 
+// Padding up to this length, both ends together, is usually guessable: a year, a
+// full date, or the digit row plus two symbols. More than that can be random
+// digits that make the password strong whatever word it is built on.
+const MAX_TRIVIAL_PADDING = 12;
+const PADDING = `[^\\p{L}]{0,${MAX_TRIVIAL_PADDING}}`;
+
 // Digits and symbols around one common word, or around one repeated letter.
 // Matching substitutions in place, instead of rewriting the password first,
 // copes with characters that can be both padding and a letter, as in "$ecret1!".
 const COMMON_PASSWORD = new RegExp(
-  `^[^\\p{L}]*(?:${COMMON_WORDS.map(toPattern).join('|')}|(\\p{L})\\1{2,})[^\\p{L}]*$`,
+  `^${PADDING}(${COMMON_WORDS.map(toPattern).join('|')}|(\\p{L})\\2{2,})${PADDING}$`,
   'u',
 );
 
-// Matching time can grow with the square of the length. This is far above any
-// length the DTOs accept, so nothing they let through is skipped.
-const MAX_CHECKED_LENGTH = 1024;
-
 /**
  * Whether the password is only a common word or keyboard pattern, in any case,
- * with usual character substitutions, padded with digits and symbols. A longer
- * password that merely contains such a word is not common.
+ * with usual character substitutions, padded with a few digits and symbols. A
+ * longer password that merely contains such a word is not common. Passwords
+ * over the maximum length are not checked: that is left to MaxLength.
  */
 export function isCommonPassword(password: string): boolean {
+  if (password.length > PASSWORD_MAX_LENGTH) return false;
+  const lowerCase = password.toLowerCase();
+  const core = COMMON_PASSWORD.exec(lowerCase)?.[1];
   return (
-    password.length <= MAX_CHECKED_LENGTH &&
-    COMMON_PASSWORD.test(password.toLowerCase())
+    core !== undefined && lowerCase.length - core.length <= MAX_TRIVIAL_PADDING
   );
 }

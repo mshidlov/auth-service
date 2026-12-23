@@ -7,12 +7,14 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
-import { DoesNotContainProperty, IsNotCommonPassword } from '../../decorators';
+import {
+  DoesNotContainProperty,
+  IsNotCommonPassword,
+  PASSWORD_MAX_LENGTH,
+} from '../../decorators';
 
 // Length of the user.username column (Prisma's default VARCHAR for MySQL)
 export const USERNAME_MAX_LENGTH = 191;
-
-export const PASSWORD_MAX_LENGTH = 128;
 
 // Google accounts use their email address as username, so names chosen at signup
 // must not look like one. The small and fullwidth forms are listed because

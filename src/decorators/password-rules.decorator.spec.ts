@@ -2,8 +2,11 @@ import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { LoginRequest } from '../auth/entities/login.request';
 import { SignupRequest } from '../auth/entities/signup.request';
 import { ResetPasswordDto } from '../password/entities/reset-password.dto';
+import { PASSWORD_MAX_LENGTH } from './password-max-length';
 
 const TOO_COMMON = 'is too common, choose one that is harder to guess';
+
+const TOO_LONG = `password must be shorter than or equal to ${PASSWORD_MAX_LENGTH} characters`;
 
 const COMMON = [
   'Password1!',
@@ -76,10 +79,21 @@ describe('common passwords', () => {
     },
   );
 
-  it('answers quickly for an oversized password', async () => {
-    const start = performance.now();
-    await signup('7357'.repeat(25_000) + 'a!a');
-    expect(performance.now() - start).toBeLessThan(1000);
+  it.each([
+    ['at the end', 'Coffee!12345678901', 'Coffee!839201746283'],
+    ['at both ends', '123456Coffee!78901', '839201Coffee!746283'],
+  ])('limits the padding %s', async (_name, common, accepted) => {
+    expect(await signup(common)).toEqual([`password ${TOO_COMMON}`]);
+    expect(await signup(accepted)).toEqual([]);
+  });
+
+  it('checks passwords up to the maximum length only', async () => {
+    const password = (length: number) => 'A'.repeat(length - 2) + 'a1';
+    const tooCommon = `password ${TOO_COMMON}`;
+    expect(await signup(password(PASSWORD_MAX_LENGTH))).toContain(tooCommon);
+    const messages = await signup(password(PASSWORD_MAX_LENGTH + 1));
+    expect(messages.join()).toContain(TOO_LONG);
+    expect(messages).not.toContain(tooCommon);
   });
 });
 
@@ -102,6 +116,30 @@ describe('passwords containing the username', () => {
     ['a very short username', 'dan', 'Dan#Lamp42!'],
   ])('accepts %s', async (_name, username, password) => {
     expect(await signup(username, password)).toEqual([]);
+  });
+
+  it('compares passwords up to the maximum length only', async () => {
+    const password = (length: number) => 'Matan#1'.padEnd(length, 'xyz');
+    expect(await signup('matan', password(PASSWORD_MAX_LENGTH))).toEqual(
+      rejected,
+    );
+    expect(await signup('matan', password(PASSWORD_MAX_LENGTH + 1))).toEqual([
+      TOO_LONG,
+    ]);
+  });
+
+  it('does not search when username and password are oversized', async () => {
+    const half = 'a'.repeat(12_500);
+    const username = `${half}b${half}`;
+    const includes = jest.spyOn(String.prototype, 'includes');
+    try {
+      expect(await signup(username, 'a'.repeat(74_000))).toContain(TOO_LONG);
+      expect(includes.mock.calls.some(([text]) => text === username)).toBe(
+        false,
+      );
+    } finally {
+      includes.mockRestore();
+    }
   });
 
   it.each([undefined, null, 5, ''])(

@@ -4,8 +4,7 @@ import {
   IsStrongPassword,
   MaxLength,
 } from 'class-validator';
-import { PASSWORD_MAX_LENGTH } from '../../auth/entities/signup.request';
-import { IsNotCommonPassword } from '../../decorators';
+import { IsNotCommonPassword, PASSWORD_MAX_LENGTH } from '../../decorators';
 
 export class ResetPasswordDto {
   @IsString()

@@ -1,10 +1,7 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { LoginRequest } from './login.request';
-import {
-  PASSWORD_MAX_LENGTH,
-  SignupRequest,
-  USERNAME_MAX_LENGTH,
-} from './signup.request';
+import { PASSWORD_MAX_LENGTH } from '../../decorators';
+import { SignupRequest, USERNAME_MAX_LENGTH } from './signup.request';
 
 describe('SignupRequest password', () => {
   const validate = (metatype: new () => object, length: number) =>
