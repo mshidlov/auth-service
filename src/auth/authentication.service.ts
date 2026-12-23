@@ -414,6 +414,9 @@ export class AuthenticationService {
       provider,
       profile.id,
     );
+    if (user?.isBlocked || user?.isDeleted) {
+      throw new UnauthorizedException('User is blocked or deleted.');
+    }
     if (user) {
       this.logger.log(
         `SSO login, user ${user.id}, ${provider} id ${profile.id}`,
