@@ -62,7 +62,7 @@ export class AuthenticationRepository {
   }
 
   private async getPermissions(prisma: transaction): Promise<permission[]> {
-    return prisma.permission.findMany();
+    return prisma.permission.findMany({ where: { grantedToOwners: true } });
   }
 
   private async createAccountOwnerRole(
