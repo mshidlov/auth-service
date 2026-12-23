@@ -2,7 +2,7 @@
 -- MySQL commits each statement on its own, so the ones that depend on existing data come first
 -- and `user`, which login reads, is changed last. Stop the old version of the app first: a user
 -- it adds while this runs could end up without a `user_email` row.
--- If a statement after the first one fails, run the remaining ones by hand and then
+-- If a statement after the first one fails, run it and the ones after it by hand and then
 -- `prisma migrate resolve --applied 20261223120000_catch_up_with_schema`.
 
 -- AlterTable
