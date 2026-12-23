@@ -29,6 +29,8 @@ INSERT INTO user (id, email, isVerified, isDeleted, accountId, createdAt, update
   (8, 'unverified@example.com', false, true, 1, '2024-04-20 10:00:00.000', '2024-04-21 10:00:00.000');
 INSERT INTO password_history (id, userId, salt, saltIterations, password, updatedAt) VALUES
   (3, 7, 'salt', 1234, 'hash', '2024-04-18 10:00:00.000');
+INSERT INTO permission (id, name, resource, privilege, updatedAt) VALUES
+  (1, 'Read users', 'user', 'R', '2024-04-18 10:00:00.000');
 `;
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -163,6 +165,23 @@ describe('prisma/migrations', () => {
            FROM ${database}.password_history`,
         ),
         [['3', '7', 'salt', '1234', 'hash', '1']],
+      );
+
+      // Owners keep the permissions that existed before the migration, later ones are opt-in
+      await server.executeRaw({
+        sql: `INSERT INTO ${database}.permission (id, name, resource, privilege, updatedAt)
+              VALUES (2, 'Delete admins', 'admin', 'D', '2026-12-24 10:00:00.000')`,
+        args: [],
+        argTypes: [],
+      });
+      assert.deepEqual(
+        await select(
+          `SELECT id, grantedToOwners FROM ${database}.permission ORDER BY id`,
+        ),
+        [
+          ['1', '1'],
+          ['2', '0'],
+        ],
       );
     },
   );
