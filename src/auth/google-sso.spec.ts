@@ -153,7 +153,9 @@ describe('Google SSO', () => {
       const res = await callback(query.get('state'), cookie);
 
       expect(res.headers.location).toBe(SUCCESS_URL);
-      expect(String(res.headers['set-cookie'])).toContain('access_token=jwt');
+      expect(String(res.headers['set-cookie'])).toContain(
+        '__Host-access_token=jwt',
+      );
       expect(stateCookie(res)).toContain('Expires=Thu, 01 Jan 1970');
       expect(exchangeCode.mock.calls[0][1].code_verifier).toBe(
         cookie.split('.')[1],
@@ -171,7 +173,7 @@ describe('Google SSO', () => {
 
       expect(res.headers.location).toBe(SUCCESS_URL);
       expect(String(res.headers['set-cookie'])).toContain(
-        'refresh_token=refresh',
+        '__Host-refresh_token=refresh',
       );
     });
 

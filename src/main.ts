@@ -4,7 +4,7 @@ import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as process from 'node:process';
-import { createCorsOptions } from './cors-options';
+import { createCorsOptions, parseAllowedOrigins } from './cors-options';
 import { installMiddleware } from './install-middleware';
 import { SingleLineLogger } from './logging/single-line.logger';
 import { parseTrustProxy } from './trust-proxy';
@@ -18,7 +18,12 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: new SingleLineLogger(),
   });
-  installMiddleware(app, trustProxy, corsOptions);
+  installMiddleware(
+    app,
+    trustProxy,
+    corsOptions,
+    parseAllowedOrigins(process.env.CORS_ORIGIN),
+  );
   app.useGlobalPipes(new ValidationPipe());
   app.enableShutdownHooks();
   app.setGlobalPrefix(process.env.GLOBAL_PREFIX);

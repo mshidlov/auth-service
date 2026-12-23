@@ -1,15 +1,16 @@
 import { randomBytes } from 'node:crypto';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import cookieParser from 'cookie-parser';
 import request from 'supertest';
-import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { LoginResponse } from '../src/auth/entities';
+import { createCorsOptions } from '../src/cors-options';
 import { PrismaService } from '../src/data-access';
+import { installMiddleware } from '../src/install-middleware';
 
 describe('Auth service (e2e)', () => {
-  let app: INestApplication<App>;
+  let app: NestExpressApplication;
   let prisma: PrismaService;
 
   beforeAll(async () => {
@@ -22,9 +23,9 @@ describe('Auth service (e2e)', () => {
       .useValue(prisma)
       .compile();
 
-    app = moduleFixture.createNestApplication<INestApplication<App>>();
+    app = moduleFixture.createNestApplication<NestExpressApplication>();
     // The same request handling as in main.ts
-    app.use(cookieParser());
+    installMiddleware(app, false, createCorsOptions(undefined, undefined), []);
     app.useGlobalPipes(new ValidationPipe());
     await app.init();
   });
@@ -48,7 +49,7 @@ describe('Auth service (e2e)', () => {
   }
 
   const cookies = (session: { access_token: string; refresh_token: string }) =>
-    `access_token=${session.access_token}; refresh_token=${session.refresh_token}`;
+    `__Host-access_token=${session.access_token}; __Host-refresh_token=${session.refresh_token}`;
 
   it('signs up a user, whose access token then reads that user', async () => {
     const { username, session } = await signup();
@@ -61,7 +62,7 @@ describe('Auth service (e2e)', () => {
     expect(response.body).toMatchObject({ id: session.user.id, username });
   });
 
-  it('sets the token cookies as HttpOnly and Secure', async () => {
+  it('sets the token cookies as HttpOnly, Secure and SameSite', async () => {
     const response = await http()
       .post('/signup')
       .send(newCredentials())
@@ -69,9 +70,11 @@ describe('Auth service (e2e)', () => {
 
     const setCookies = response.get('Set-Cookie');
     for (const name of ['access_token', 'refresh_token']) {
-      const cookie = setCookies.find((it) => it.startsWith(`${name}=`));
+      const cookie = setCookies.find((it) => it.startsWith(`__Host-${name}=`));
       expect(cookie).toMatch(/; HttpOnly/);
       expect(cookie).toMatch(/; Secure/);
+      expect(cookie).toMatch(/; SameSite=Lax/);
+      expect(cookie).toMatch(/; Max-Age=604800/);
     }
   });
 
@@ -117,7 +120,7 @@ describe('Auth service (e2e)', () => {
     const { session } = await signup();
 
     const refreshed = await http()
-      .get('/refresh')
+      .post('/refresh')
       .set('Cookie', cookies(session))
       .expect(200);
     const current = refreshed.body as LoginResponse;
@@ -126,10 +129,7 @@ describe('Auth service (e2e)', () => {
       .get(`/user/${session.user.id}`)
       .set('Cookie', cookies(current))
       .expect(200);
-    await http()
-      .get(`/logout/${session.user.id}`)
-      .set('Cookie', cookies(current))
-      .expect(200);
-    await http().get('/refresh').set('Cookie', cookies(current)).expect(401);
+    await http().post('/logout').set('Cookie', cookies(current)).expect(200);
+    await http().post('/refresh').set('Cookie', cookies(current)).expect(401);
   });
 });

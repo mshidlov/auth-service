@@ -4,6 +4,7 @@ import { Request } from 'express';
 import { Injectable } from '@nestjs/common';
 import { parseAccessTokenPayload } from '../access-token-payload';
 import { JwtPayloadDto } from '../entities';
+import { ACCESS_TOKEN_COOKIE } from '../token-cookies';
 import { TOKEN_ALGORITHM, TOKEN_ISSUER, TokenPurpose } from '../token-purpose';
 
 @Injectable()
@@ -25,7 +26,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   private static readonly fromCookieAsToken = (
     req: Request,
   ): string | undefined => {
-    return req?.cookies?.access_token;
+    return req?.cookies?.[ACCESS_TOKEN_COOKIE];
   };
 
   async validate(payload: unknown): Promise<JwtPayloadDto> {

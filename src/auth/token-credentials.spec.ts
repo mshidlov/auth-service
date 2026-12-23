@@ -34,10 +34,10 @@ describe('token credentials', () => {
   let app: INestApplication<App>;
   let accessToken: string;
 
-  const get = (path: string, headers: Record<string, string>) =>
-    request(app.getHttpServer()).get(path).set(headers);
+  const post = (path: string, headers: Record<string, string>) =>
+    request(app.getHttpServer()).post(path).set(headers);
   const cookies = (access: string, refresh: string) => ({
-    Cookie: `access_token=${access}; refresh_token=${refresh}`,
+    Cookie: `__Host-access_token=${access}; __Host-refresh_token=${refresh}`,
   });
   const headers = (refresh: string) => ({
     Authorization: `Bearer ${accessToken}`,
@@ -88,11 +88,11 @@ describe('token credentials', () => {
     ['a number', 'j:1'],
   ];
 
-  describe('GET /refresh', () => {
+  describe('POST /refresh', () => {
     it.each(nonStrings)(
       'rejects a refresh token cookie that is %s',
       async (_name, value) => {
-        const res = await get('/refresh', cookies(accessToken, value));
+        const res = await post('/refresh', cookies(accessToken, value));
 
         expect(res.status).toBe(401);
         expect(res.headers['set-cookie']).toBeUndefined();
@@ -103,36 +103,43 @@ describe('token credentials', () => {
     it.each(nonStrings)(
       'rejects an access token cookie that is %s',
       async (_name, value) => {
-        await get('/refresh', cookies(value, REFRESH_TOKEN)).expect(401);
+        await post('/refresh', cookies(value, REFRESH_TOKEN)).expect(401);
         expect(findFirst).not.toHaveBeenCalled();
       },
     );
 
     it('accepts valid cookies', async () => {
-      const res = await get(
+      const res = await post(
         '/refresh',
         cookies(accessToken, REFRESH_TOKEN),
       ).expect(200);
       expect(res.body).toMatchObject({ refresh_token: REFRESH_TOKEN });
+      const setCookies = res.get('Set-Cookie');
+      expect(setCookies).toHaveLength(2);
+      for (const cookie of setCookies) {
+        expect(cookie).toMatch(
+          /^__Host-(access|refresh)_token=[^;]+; Max-Age=604800; Path=\/; Expires=[^;]+; HttpOnly; Secure; SameSite=Lax$/,
+        );
+      }
     });
 
     it('accepts valid headers, also next to unusable cookies', async () => {
-      await get('/refresh', headers(REFRESH_TOKEN)).expect(200);
-      await get('/refresh', {
+      await post('/refresh', headers(REFRESH_TOKEN)).expect(200);
+      await post('/refresh', {
         ...headers(REFRESH_TOKEN),
         ...cookies(accessToken, nonStrings[0][1]),
       }).expect(200);
     });
 
     it('rejects a wrong refresh token', async () => {
-      await get('/refresh', cookies(accessToken, 'wrong')).expect(401);
-      await get('/refresh', headers('wrong')).expect(401);
-      await get('/refresh', headers(nonStrings[0][1])).expect(401);
+      await post('/refresh', cookies(accessToken, 'wrong')).expect(401);
+      await post('/refresh', headers('wrong')).expect(401);
+      await post('/refresh', headers(nonStrings[0][1])).expect(401);
     });
   });
 
-  describe('GET /logout/:userId', () => {
-    const path = `/logout/${USER_ID}`;
+  describe('POST /logout', () => {
+    const path = '/logout';
 
     it.each(nonStrings)(
       'treats a token cookie that is %s as missing',
@@ -141,7 +148,7 @@ describe('token credentials', () => {
           cookies(accessToken, value),
           cookies(value, REFRESH_TOKEN),
         ]) {
-          const res = await get(path, pair);
+          const res = await post(path, pair);
 
           expect(res.status).toBe(200);
           expect(res.headers['set-cookie']).toBeUndefined();
@@ -152,15 +159,31 @@ describe('token credentials', () => {
     );
 
     it('logs out with valid cookies', async () => {
-      const res = await get(path, cookies(accessToken, REFRESH_TOKEN));
+      const res = await post(path, cookies(accessToken, REFRESH_TOKEN));
 
       expect(res.status).toBe(200);
-      expect(String(res.headers['set-cookie'])).toContain('refresh_token=;');
+      for (const name of ['access_token', 'refresh_token']) {
+        // Without these attributes a browser ignores the deletion
+        expect(res.get('Set-Cookie')).toContain(
+          `__Host-${name}=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax`,
+        );
+      }
       expect(deleteRow).toHaveBeenCalledWith({ where: { id: row.id } });
     });
 
+    it.each(['/logout', `/logout/${USER_ID}`, '/refresh'])(
+      'does not answer GET %s, which other sites can trigger',
+      async (route) => {
+        await request(app.getHttpServer())
+          .get(route)
+          .set(cookies(accessToken, REFRESH_TOKEN))
+          .expect(404);
+        expect(findFirst).not.toHaveBeenCalled();
+      },
+    );
+
     it('rejects a wrong refresh token', async () => {
-      await get(path, cookies(accessToken, 'wrong')).expect(401);
+      await post(path, cookies(accessToken, 'wrong')).expect(401);
       expect(deleteRow).not.toHaveBeenCalled();
     });
   });

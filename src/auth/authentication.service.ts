@@ -174,31 +174,14 @@ export class AuthenticationService {
     return this.loginNewUser(user, [userRole], permissions);
   }
 
-  async logout(
-    access_token: string,
-    refresh_token: string,
-    userId: number,
-  ): Promise<refresh_token> {
-    const jwtPayload = await this.tokenPayload(access_token);
-    if (jwtPayload.id !== userId) {
-      throw new UnauthorizedException('Invalid token provided.');
-    }
+  /** Ends the session of the token's own user, and returns that user's id. */
+  async logout(access_token: string, refresh_token: string): Promise<number> {
+    const { id } = await this.tokenPayload(access_token);
     try {
-      const token = await this.authenticationRepository.deleteRefreshToken(
-        jwtPayload.id,
-        refresh_token,
-      );
-      if (token) {
-        this.logger.log(
-          `User ${jwtPayload.id} logout successfully user ${userId}`,
-        );
-      }
-      return token;
+      await this.authenticationRepository.deleteRefreshToken(id, refresh_token);
+      return id;
     } catch (error) {
-      this.logger.error(
-        `User ${jwtPayload.id} failed logout user ${userId}`,
-        describeError(error),
-      );
+      this.logger.error(`User ${id} failed logout`, describeError(error));
       throw error;
     }
   }

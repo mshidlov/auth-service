@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Logger, UnauthorizedException } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
@@ -63,15 +63,17 @@ describe('security event logging', () => {
       .post('/signup')
       .set('X-Forwarded-For', CLIENT_IP)
       .send({ username: USERNAME, password: PASSWORD, email: EMAIL });
-  const get = (path: string, access?: string) => {
-    const req = server().get(path).set('X-Forwarded-For', CLIENT_IP);
+  const send = (method: 'get' | 'post', path: string, access?: string) => {
+    const req = server()[method](path).set('X-Forwarded-For', CLIENT_IP);
     return access
       ? req.set(
           'Cookie',
-          `access_token=${access}; refresh_token=${REFRESH_TOKEN}`,
+          `__Host-access_token=${access}; __Host-refresh_token=${REFRESH_TOKEN}`,
         )
       : req;
   };
+  const get = (path: string) => send('get', path);
+  const post = (path: string, access?: string) => send('post', path, access);
 
   /** Checks that the outcome is on one line with the id, address and user. */
   const expectEvent = (
@@ -230,7 +232,7 @@ describe('security event logging', () => {
 
   describe('refresh', () => {
     it('logs a success', async () => {
-      const res = await get('/refresh', accessToken).expect(200);
+      const res = await post('/refresh', accessToken).expect(200);
 
       expectEvent(res, 'Refresh successful', 7);
     });
@@ -238,7 +240,7 @@ describe('security event logging', () => {
     it('logs a rejected refresh token', async () => {
       repository.getRefreshToken.mockResolvedValue(null);
 
-      const res = await get('/refresh', accessToken).expect(401);
+      const res = await post('/refresh', accessToken).expect(401);
 
       expectEvent(res, 'Refresh failed', 7);
     });
@@ -246,7 +248,7 @@ describe('security event logging', () => {
     it.each([undefined, 'forged'])(
       'logs an access token that is %s',
       async (token) => {
-        const res = await get('/refresh', token).expect(401);
+        const res = await post('/refresh', token).expect(401);
 
         expectEvent(res, 'Refresh failed', '-');
       },
@@ -255,20 +257,23 @@ describe('security event logging', () => {
 
   describe('logout', () => {
     it('logs a success', async () => {
-      const res = await get('/logout/7', accessToken).expect(200);
+      const res = await post('/logout', accessToken).expect(200);
 
       expectEvent(res, 'Logout successful', 7);
     });
 
-    it('logs an attempt to log out someone else', async () => {
-      const res = await get('/logout/9', accessToken).expect(401);
+    it('logs a rejected refresh token', async () => {
+      repository.deleteRefreshToken.mockRejectedValue(
+        new UnauthorizedException(),
+      );
+
+      const res = await post('/logout', accessToken).expect(401);
 
       expectEvent(res, 'Logout failed', 7);
-      expect(output).toContain('Logout attempt for user 9');
     });
 
     it('logs a request without tokens', async () => {
-      const res = await get('/logout/7').expect(200);
+      const res = await post('/logout').expect(200);
 
       expectEvent(res, 'Logout skipped', '-');
     });
