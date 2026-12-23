@@ -9,8 +9,10 @@ import { AuthGuard } from '@nestjs/passport';
 import { inspect } from 'node:util';
 import { AuthenticationConf } from './authentication.conf';
 import { AuthenticationController } from './authentication.controller';
+import { AuthenticationRepository } from './authentication.repository';
 import { AuthenticationService } from './authentication.service';
 import { JwtGuard } from './guards/jwt.guard';
+import { TokenService } from './token.service';
 import { Prisma } from '../generated/prisma/client';
 
 describe('authentication logging', () => {
@@ -200,6 +202,33 @@ describe('authentication logging', () => {
 
     expect(output()).toContain('User 7 failed logout');
     expect(output()).toContain('token mismatch');
+    expect(output()).not.toContain('refresh-token-value');
+  });
+
+  it('a failed logout does not log what a database error quotes', async () => {
+    const service = new AuthenticationService(
+      null,
+      {
+        decode: async () => ({
+          payload: { id: 7, account: 1, roles: [], permissions: [] },
+        }),
+      } as unknown as TokenService,
+      {
+        deleteRefreshToken: async () => {
+          throw new Prisma.PrismaClientKnownRequestError(
+            'Invalid findFirst() invocation: { token: "refresh-token-value" }',
+            { code: 'P2010', clientVersion: '7' },
+          );
+        },
+      } as unknown as AuthenticationRepository,
+    );
+
+    await expect(
+      service.logout('access', 'refresh-token-value', 7),
+    ).rejects.toThrow('invocation');
+
+    expect(output()).toContain('User 7 failed logout');
+    expect(output()).toContain('P2010');
     expect(output()).not.toContain('refresh-token-value');
   });
 

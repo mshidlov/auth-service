@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpException,
   HttpStatus,
   Logger,
   Param,
@@ -48,7 +49,7 @@ export class AuthenticationController {
       this.logger.log(`Login successful for user ${result.user.id}`);
       return result;
     } catch (error) {
-      this.logger.error(`Login failed with error ${error}`);
+      this.logger.error(`Login failed: ${this.failureReason(error)}`);
       throw error;
     }
   }
@@ -69,7 +70,7 @@ export class AuthenticationController {
       this.logger.log(`Signup successful for user ${result.user.id}`);
       return result;
     } catch (error) {
-      this.logger.error('Signup failed');
+      this.logger.error(`Signup failed: ${this.failureReason(error)}`);
       throw error;
     }
   }
@@ -80,17 +81,24 @@ export class AuthenticationController {
     @Req() req: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
+    this.logger.log(`Logout attempt for user ${userId}`);
     const cookies = this.tokenCookies(req);
     if (!cookies) {
+      this.logger.log('Logout skipped: no token cookies');
       return;
     }
-    await this.authenticationService.logout(
-      cookies.access_token,
-      cookies.refresh_token,
-      userId,
-    );
-    this.clearCookies(response);
-    return;
+    try {
+      await this.authenticationService.logout(
+        cookies.access_token,
+        cookies.refresh_token,
+        userId,
+      );
+      this.clearCookies(response);
+      this.logger.log(`Logout successful for user ${userId}`);
+    } catch (error) {
+      this.logger.error(`Logout failed: ${this.failureReason(error)}`);
+      throw error;
+    }
   }
 
   @Get('refresh')
@@ -98,29 +106,44 @@ export class AuthenticationController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<Omit<LoginResponse, 'user'>> {
-    const cookies = this.tokenCookies(req);
-    if (
-      !cookies &&
-      !(req.headers['x-refresh-token'] && req.headers.authorization)
-    ) {
-      throw new UnauthorizedException('Action is not allowed');
+    try {
+      this.logger.log('Refresh attempt');
+      const cookies = this.tokenCookies(req);
+      if (
+        !cookies &&
+        !(req.headers['x-refresh-token'] && req.headers.authorization)
+      ) {
+        throw new UnauthorizedException('Action is not allowed');
+      }
+      const { access_token, refresh_token } =
+        await this.authenticationService.refresh({
+          cookies,
+          headers:
+            req.headers.authorization && req.headers['x-refresh-token']
+              ? {
+                  access_token: req.headers.authorization,
+                  refresh_token: req.headers['x-refresh-token'] as string,
+                }
+              : undefined,
+        });
+      this.setCookies(res, access_token, refresh_token);
+      this.logger.log('Refresh successful');
+      return {
+        access_token,
+        refresh_token,
+      };
+    } catch (error) {
+      this.logger.error(`Refresh failed: ${this.failureReason(error)}`);
+      throw error;
     }
-    const { access_token, refresh_token } =
-      await this.authenticationService.refresh({
-        cookies,
-        headers:
-          req.headers.authorization && req.headers['x-refresh-token']
-            ? {
-                access_token: req.headers.authorization,
-                refresh_token: req.headers['x-refresh-token'] as string,
-              }
-            : undefined,
-      });
-    this.setCookies(res, access_token, refresh_token);
-    return {
-      access_token,
-      refresh_token,
-    };
+  }
+
+  /** Other errors, such as those of Prisma, can quote what the client sent. */
+  private failureReason(error: unknown): string {
+    if (error instanceof HttpException) {
+      return error.message;
+    }
+    return error instanceof Error ? error.name : 'unknown error';
   }
 
   /** The token cookies, if both are usable. cookie-parser can also produce values that are not strings. */
@@ -186,6 +209,9 @@ export class AuthenticationController {
     try {
       const result = await this.authenticationService.sso('GOOGLE', profile);
       this.setCookies(res, result.access_token, result.refresh_token);
+      this.logger.log(
+        `Google authentication successful for user ${result.user.id}`,
+      );
       res.redirect(
         HttpStatus.FOUND,
         this.authenticationConf.sso_login_success_redirect_url,

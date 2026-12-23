@@ -58,9 +58,6 @@
     "local/guarded-routes": {
       "count": 4
     },
-    "local/handler-logging": {
-      "count": 3
-    },
     "local/route-params": {
       "count": 1
     }
@@ -109,7 +106,7 @@
   },
   "src/auth/authentication.service.ts": {
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
+      "count": 1
     },
     "complexity": {
       "count": 1
