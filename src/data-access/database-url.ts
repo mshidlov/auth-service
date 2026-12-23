@@ -155,6 +155,9 @@ export function parseDatabaseUrl(
       isAbsolute(path) ? path : resolve(baseDir, path);
 
     config.ssl = { rejectUnauthorized: accept === 'strict' };
+    // Over TLS the driver sends the password inside the encrypted connection and
+    // never needs the server's RSA key, so do not accept one.
+    config.allowPublicKeyRetrieval = !config.ssl.rejectUnauthorized;
     if (params.get('sslcert')) {
       config.ssl.ca = readFile(toPath(params.get('sslcert')));
     }

@@ -96,6 +96,16 @@ describe('parseDatabaseUrl', () => {
       expect(config.ssl).toEqual({ rejectUnauthorized: true });
     });
 
+    it('allows public key retrieval only without verified TLS', () => {
+      const allowed = (params: string) =>
+        parseDatabaseUrl(`mysql://u:p@localhost/auth${params}`).config
+          .allowPublicKeyRetrieval;
+
+      expect(allowed('?sslaccept=strict')).toBe(false);
+      expect(allowed('?sslaccept=accept_invalid_certs')).toBe(true);
+      expect(allowed('')).toBe(true);
+    });
+
     it('loads sslcert as the CA, relative to the prisma folder, and defaults to accept_invalid_certs', () => {
       const { config } = parseDatabaseUrl(
         'mysql://u:p@localhost/auth?sslcert=./certs/ca.pem',
