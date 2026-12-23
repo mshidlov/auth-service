@@ -1,8 +1,11 @@
 import { Logger, UnauthorizedException } from '@nestjs/common';
 import { AuthUtils, SavedPassword } from './auth.util';
 import { createAuthOptions, PBKDF2_ITERATIONS } from './auth-options.factory';
+import { AuthenticationConf } from './authentication.conf';
+import { AuthenticationModule } from './authentication.module';
 import { AuthenticationRepository } from './authentication.repository';
 import { AuthenticationService } from './authentication.service';
+import { AuthOptions } from './entities/auth-options.dto';
 import { TokenService } from './token.service';
 
 const PASSWORD = 'Correct-Horse-1!';
@@ -39,7 +42,7 @@ describe('password login', () => {
   });
 
   beforeEach(() => {
-    replacePasswordHash.mockReset().mockResolvedValue(undefined);
+    replacePasswordHash.mockReset().mockResolvedValue(true);
     hashPassword = jest.spyOn(utils, 'hashPassword');
   });
   afterEach(() => jest.restoreAllMocks());
@@ -91,6 +94,19 @@ describe('password login', () => {
     expect(replacePasswordHash).not.toHaveBeenCalled();
   });
 
+  it('spends no second hash on a wrong password for a full-cost row', async () => {
+    const saved = await row(utils);
+    hashPassword.mockClear();
+    // As after PASSWORD_PEPPER is turned on
+    jest.spyOn(utils, 'needsRehash').mockReturnValue(true);
+
+    await expect(login(user(saved), 'wrong')).rejects.toThrow(
+      UnauthorizedException,
+    );
+
+    expect(hashPassword).not.toHaveBeenCalled();
+  });
+
   it.each(['isBlocked', 'isDeleted'])(
     'rejects an account that %s without upgrading its hash',
     async (flag) => {
@@ -104,19 +120,39 @@ describe('password login', () => {
   );
 });
 
+describe('AuthenticationModule', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('passes PASSWORD_PEPPER on to the hashing options', () => {
+    jest.spyOn(Logger.prototype, 'log').mockImplementation();
+    const conf = new AuthenticationConf({
+      get: (name: string) => `value of ${name}`,
+    } as any);
+    const provider = Reflect.getMetadata(
+      'providers',
+      AuthenticationModule,
+    ).find((it: { provide?: unknown }) => it.provide === AuthOptions);
+
+    expect(provider.inject).toEqual([AuthenticationConf]);
+    expect(provider.useFactory(conf).pepper).toBe('value of PASSWORD_PEPPER');
+  });
+});
+
 describe('AuthenticationRepository.replacePasswordHash', () => {
   it('only replaces the hash that was checked', async () => {
-    const updateMany = jest.fn();
+    const updateMany = jest.fn().mockResolvedValue({ count: 0 });
     const repository = new AuthenticationRepository({
       password: { updateMany },
     } as any);
 
-    await repository.replacePasswordHash({ id: 5n, password: 'old' } as any, {
-      hash: 'new',
-      salt: 'salt',
-      iterations: 9,
-      pepperVersion: '2',
-    });
+    await expect(
+      repository.replacePasswordHash({ id: 5n, password: 'old' } as any, {
+        hash: 'new',
+        salt: 'salt',
+        iterations: 9,
+        pepperVersion: '2',
+      }),
+    ).resolves.toBe(false);
 
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: 5n, password: 'old' },

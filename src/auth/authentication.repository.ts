@@ -142,8 +142,8 @@ export class AuthenticationRepository {
     }
 
     /** Matches on the old hash too, so a password changed in the meantime is not overwritten. */
-    async replacePasswordHash(current: password, replacement: PasswordHash): Promise<void> {
-        await this.prismaService.password.updateMany({
+    async replacePasswordHash(current: password, replacement: PasswordHash): Promise<boolean> {
+        const {count} = await this.prismaService.password.updateMany({
             where: {
                 id: current.id,
                 password: current.password,
@@ -155,6 +155,7 @@ export class AuthenticationRepository {
                 pepperVersion: replacement.pepperVersion,
             },
         });
+        return count > 0;
     }
 
     async deleteRefreshToken(userId: number, refresh_token: string): Promise<refresh_token> {

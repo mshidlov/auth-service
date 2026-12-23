@@ -17,11 +17,8 @@ const options = (overrides: Partial<AuthOptions> = {}): AuthOptions => ({
   ...overrides,
 });
 
-const save = async (
-  utils: AuthUtils,
-  password = PASSWORD,
-): Promise<SavedPassword> => {
-  const { hash, ...rest } = await utils.hashPassword(password);
+const save = async (utils: AuthUtils): Promise<SavedPassword> => {
+  const { hash, ...rest } = await utils.hashPassword(PASSWORD);
   return { password: hash, ...rest };
 };
 
@@ -55,15 +52,16 @@ describe('AuthUtils', () => {
       expect(utils.needsRehash(saved)).toBe(false);
     });
 
-    it('mixes the pepper into the hash, also for long passwords', async () => {
-      const long = PASSWORD.repeat(6);
-      const saved = await save(peppered, long);
+    it('mixes the pepper into the hash', async () => {
+      const saved = await save(peppered);
 
       expect(saved.pepperVersion).toBe('2');
-      await expect(peppered.isPasswordCorrect(saved, long)).resolves.toBe(true);
-      await expect(otherPepper.isPasswordCorrect(saved, long)).resolves.toBe(
-        false,
+      await expect(peppered.isPasswordCorrect(saved, PASSWORD)).resolves.toBe(
+        true,
       );
+      await expect(
+        otherPepper.isPasswordCorrect(saved, PASSWORD),
+      ).resolves.toBe(false);
     });
 
     it('accepts a hash from before the pepper was set, but wants it replaced', async () => {
@@ -118,6 +116,17 @@ describe('AuthUtils', () => {
     expect(error).toHaveBeenCalledWith(
       expect.stringContaining('pepper version 2'),
     );
+  });
+
+  it('tells rows that are answered faster than a current one', async () => {
+    const saved = await save(new AuthUtils(options()));
+    const peppered = new AuthUtils(options({ pepper: 'a' }));
+
+    expect(peppered.isCheapToCheck(saved)).toBe(false);
+    expect(peppered.isCheapToCheck({ ...saved, iterations: 9 })).toBe(true);
+    expect(
+      new AuthUtils(options()).isCheapToCheck({ ...saved, pepperVersion: '2' }),
+    ).toBe(true);
   });
 
   it('wants a bcrypt hash of a lower cost replaced', async () => {

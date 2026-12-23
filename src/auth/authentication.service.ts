@@ -80,12 +80,12 @@ export class AuthenticationService {
 
     /**
      * `saved` is missing for an unknown username and for accounts that only use Google.
-     * Those, and rows with an outdated (cheap) hash, get an extra hash on failure:
+     * Those, and rows that are cheap to check, get an extra hash on failure:
      * otherwise a fast answer would tell which usernames exist.
      */
     private async verifyPassword(saved: password | null | undefined, attempt: string): Promise<boolean> {
         const matches = !!saved && await this.authUtils.isPasswordCorrect(saved, attempt);
-        if (!matches && (!saved || this.authUtils.needsRehash(saved))) {
+        if (!matches && (!saved || this.authUtils.isCheapToCheck(saved))) {
             await this.authUtils.hashPassword(attempt);
         }
         return matches;
@@ -97,11 +97,13 @@ export class AuthenticationService {
             return;
         }
         try {
-            await this.authenticationRepository.replacePasswordHash(
+            const replaced = await this.authenticationRepository.replacePasswordHash(
                 saved,
                 await this.authUtils.hashPassword(plainPassword),
             );
-            this.logger.log(`Upgraded the password hash of user ${saved.userId}`);
+            if (replaced) {
+                this.logger.log(`Upgraded the password hash of user ${saved.userId}`);
+            }
         } catch (error) {
             this.logger.error(`Failed to upgrade the password hash of user ${saved.userId}: ${error.message}`);
         }

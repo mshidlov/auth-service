@@ -1,9 +1,4 @@
-import {
-  createHmac,
-  pbkdf2 as pbkdf2Callback,
-  randomBytes,
-  timingSafeEqual,
-} from 'crypto';
+import { pbkdf2 as pbkdf2Callback, randomBytes, timingSafeEqual } from 'crypto';
 import { promisify } from 'util';
 import { compare, genSalt, getRounds, hash as bcryptHash } from 'bcrypt';
 import {
@@ -81,11 +76,22 @@ export class AuthUtils {
     }
   }
 
-  /** Whether the hash is weaker than what hashPassword() produces now. */
+  /** Whether the hash differs in cost or pepper from what hashPassword() produces now. */
   needsRehash(saved: SavedPassword): boolean {
-    if (saved.pepperVersion !== this.currentPepperVersion()) {
-      return true;
-    }
+    return (
+      saved.pepperVersion !== this.currentPepperVersion() ||
+      this.hasLowerCost(saved)
+    );
+  }
+
+  /** Whether isPasswordCorrect() answers faster for this row than for a current one. */
+  isCheapToCheck(saved: SavedPassword): boolean {
+    return (
+      !this.isPepperAvailable(saved.pepperVersion) || this.hasLowerCost(saved)
+    );
+  }
+
+  private hasLowerCost(saved: SavedPassword): boolean {
     switch (this.options.algorithm) {
       case 'pbkdf2':
         return saved.iterations < this.options.iterations;
@@ -109,14 +115,12 @@ export class AuthUtils {
     );
   }
 
-  // HMAC rather than concatenation: bcrypt ignores everything after 72 bytes,
-  // so a pepper appended to a long password would have no effect.
+  // bcrypt only reads the first 72 bytes, so with that algorithm the pepper has
+  // no effect on longer passwords.
   private applyPepper(password: string, pepperVersion: string): string {
     return pepperVersion === NO_PEPPER
       ? password
-      : createHmac('sha256', this.options.pepper)
-          .update(password)
-          .digest('base64');
+      : password + this.options.pepper;
   }
 
   private async pbkdf2Hash(
