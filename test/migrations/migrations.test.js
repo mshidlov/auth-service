@@ -1,6 +1,7 @@
 // Applies prisma/migrations to a real MySQL server. DATABASE_URL must point to a
 // server on which its user may create databases. Each test works in a database of
 // its own and drops it afterwards; the database named in the URL is not touched.
+// Unlike the app, the Prisma CLI and this file percent-decode the password in the URL.
 const assert = require('node:assert/strict');
 const { execFile } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
@@ -89,15 +90,23 @@ describe('prisma/migrations', () => {
   });
 
   after(async () => {
-    for (const name of databases) {
-      await server.executeRaw({
-        sql: `DROP DATABASE ${name}`,
-        args: [],
-        argTypes: [],
-      });
-    }
-    await server?.dispose();
     rmSync(scratchDir, { recursive: true, force: true });
+    try {
+      // allSettled: one failed drop must not leave the other databases behind
+      const drops = await Promise.allSettled(
+        databases.map((name) =>
+          server.executeRaw({
+            sql: `DROP DATABASE ${name}`,
+            args: [],
+            argTypes: [],
+          }),
+        ),
+      );
+      const failed = drops.filter(({ status }) => status === 'rejected');
+      assert.deepEqual(failed, []);
+    } finally {
+      await server?.dispose();
+    }
   });
 
   test(
