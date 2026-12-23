@@ -1,6 +1,5 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const tsPlugin = require('@typescript-eslint/eslint-plugin');
 const local = {
   meta: { name: 'auth-service-conventions' },
   rules: {
@@ -56,18 +55,19 @@ const anywhere = [
     message: 'This is an unused duplicate of AuthenticationRepository.',
   },
 ];
-const prismaAccess = [
-  {
-    regex: '(^|/)data-access(/|$)',
-    importNames: ['PrismaService'],
-    message: 'Only repositories talk to Prisma.',
-  },
-  {
-    regex: '/generated/prisma/',
-    importNames: ['Prisma', 'PrismaClient'],
-    message: 'Only repositories talk to Prisma.',
-  },
-];
+const prismaService = {
+  regex: '(^|/)data-access(/|$)',
+  importNames: ['PrismaService'],
+  message:
+    'Only repositories talk to Prisma: move the query to a *.repository.ts file.',
+};
+const prismaClient = {
+  regex: '/generated/prisma/|^@prisma/',
+  allowTypeImports: true,
+  message:
+    'Only repositories talk to Prisma: move the query to a *.repository.ts file, or use `import type` for a model type.',
+};
+const prismaAccess = [prismaService, prismaClient];
 const imports = (...patterns) => ({
   '@typescript-eslint/no-restricted-imports': [
     'error',
@@ -93,31 +93,7 @@ function requirePrismaClient(rootDir) {
   }
 }
 
-const conventions = (rootDir) => [
-  ...tsPlugin.configs['flat/recommended'].map((config) => ({
-    ...config,
-    files: ['**/*.ts'],
-  })),
-  {
-    files: ['**/*.ts'],
-    languageOptions: {
-      parserOptions: {
-        project: 'tsconfig.json',
-        tsconfigRootDir: rootDir,
-        sourceType: 'module',
-      },
-    },
-    rules: {
-      '@typescript-eslint/no-explicit-any': 'off',
-      '@typescript-eslint/no-unused-vars': [
-        'error',
-        { args: 'all', argsIgnorePattern: '^_' },
-      ],
-      '@typescript-eslint/no-floating-promises': 'error',
-      '@typescript-eslint/no-misused-promises': 'error',
-      'no-console': 'error',
-    },
-  },
+const conventions = [
   {
     files: ['src/**/*.ts'],
     ignores: SPECS,
@@ -232,7 +208,10 @@ const conventions = (rootDir) => [
     files: [src('controller'), src('service'), src('repository')],
     rules: { 'local/has-spec': 'error' },
   },
-  { files: [src('module')], rules: syntax(processEnv, providedPrisma) },
+  {
+    files: [src('module')],
+    rules: { ...syntax(processEnv, providedPrisma), ...imports() },
+  },
   // The places that are allowed to read the environment.
   { files: ['src/main.ts', src('config')], rules: syntax() },
   { files: ['src/app.module.ts'], rules: syntax(providedPrisma) },
@@ -270,5 +249,5 @@ const conventions = (rootDir) => [
 
 module.exports = (rootDir) => {
   requirePrismaClient(rootDir);
-  return conventions(rootDir);
+  return conventions;
 };

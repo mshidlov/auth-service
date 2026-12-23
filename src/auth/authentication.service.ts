@@ -17,7 +17,7 @@ import { Jwt, TokenService } from './token.service';
 import { TokenPurpose } from './token-purpose';
 import { parseAccessTokenPayload } from './access-token-payload';
 import { AuthenticationRepository } from './authentication.repository';
-import {
+import type {
   password,
   permission,
   refresh_token,

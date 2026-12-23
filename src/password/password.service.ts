@@ -9,6 +9,7 @@ import { PasswordRepository } from './password.repository';
 import { PasswordConfig } from './password.config';
 import { AuthUtils } from '../auth/auth.util';
 import { UpdatePasswordDto } from './entities/update-password.dto';
+import type { password } from '../generated/prisma/client';
 import { MailingService } from '../notifications/mailing.service';
 
 @Injectable()
@@ -53,12 +54,7 @@ export class PasswordService {
 
     const password = await this.passwordRepository.getPassword(userId);
     const history = await this.passwordRepository.getPasswordHistory(userId);
-    if (
-      [password, ...history].some(
-        async (password) =>
-          await this.authUtils.isPasswordCorrect(password, newPassword),
-      )
-    ) {
+    if (await this.isPasswordReused([password, ...history], newPassword)) {
       throw new ConflictException('Password already used');
     }
 
@@ -88,12 +84,9 @@ export class PasswordService {
     }
     const history = await this.passwordRepository.getPasswordHistory(userId);
     if (
-      [password, ...history].some(
-        async (password) =>
-          await this.authUtils.isPasswordCorrect(
-            password,
-            updatePasswordDto.newPassword,
-          ),
+      await this.isPasswordReused(
+        [password, ...history],
+        updatePasswordDto.newPassword,
       )
     ) {
       throw new ConflictException('Password already used');
@@ -109,5 +102,21 @@ export class PasswordService {
       hashResult.pepperVersion,
       password,
     );
+  }
+
+  private async isPasswordReused(
+    // An account created through Google has no current password.
+    previousPasswords: (password | null)[],
+    newPassword: string,
+  ): Promise<boolean> {
+    for (const previous of previousPasswords) {
+      if (
+        previous &&
+        (await this.authUtils.isPasswordCorrect(previous, newPassword))
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 }

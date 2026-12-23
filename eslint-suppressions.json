@@ -15,6 +15,18 @@
     }
   },
   "src/auth/auth.util.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    },
+    "@typescript-eslint/restrict-template-expressions": {
+      "count": 3
+    },
     "local/import-via-index": {
       "count": 1
     }
@@ -30,6 +42,15 @@
   "src/auth/authentication.controller.ts": {
     "@typescript-eslint/explicit-function-return-type": {
       "count": 4
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
     },
     "local/dto-contract": {
       "count": 4
@@ -47,10 +68,18 @@
       "count": 1
     }
   },
-  "src/auth/authentication.module.ts": {
-    "@typescript-eslint/no-restricted-imports": {
-      "count": 1
+  "src/auth/authentication.logging.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
     },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "src/auth/authentication.module.ts": {
     "local/import-via-index": {
       "count": 1
     },
@@ -65,14 +94,29 @@
     "@typescript-eslint/no-restricted-imports": {
       "count": 1
     },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    },
     "local/id-conversion": {
       "count": 1
     },
     "local/user-soft-delete": {
       "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "src/auth/authentication.service.ts": {
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 2
+    },
+    "complexity": {
+      "count": 1
+    },
     "local/no-duplicate-mapper": {
       "count": 2
     },
@@ -84,11 +128,23 @@
     }
   },
   "src/auth/decorators/jwt-payload.decorator.ts": {
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
   "src/auth/decorators/profile-payload.decorator.ts": {
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -123,6 +179,20 @@
       "count": 1
     }
   },
+  "src/auth/entities/signup.request.spec.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 2
+    }
+  },
   "src/auth/entities/signup.request.ts": {
     "local/file-naming": {
       "count": 1
@@ -133,18 +203,115 @@
       "count": 1
     }
   },
+  "src/auth/google-sso.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 3
+    }
+  },
   "src/auth/guards/jwt.guard.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    },
     "local/import-via-index": {
       "count": 2
     }
   },
+  "src/auth/password-login.spec.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 5
+    }
+  },
   "src/auth/strategies/google.strategy.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 7
+    },
     "@typescript-eslint/no-unused-vars": {
       "count": 3
+    },
+    "@typescript-eslint/require-await": {
+      "count": 1
     }
   },
   "src/auth/strategies/jwt.strategy.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    },
+    "@typescript-eslint/require-await": {
+      "count": 1
+    },
     "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/auth/token.service.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-redundant-type-constituents": {
+      "count": 1
+    }
+  },
+  "src/cors-options.spec.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 2
+    }
+  },
+  "src/data-access/database-url.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -160,11 +327,34 @@
     "@typescript-eslint/naming-convention": {
       "count": 4
     },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    },
     "local/has-spec": {
       "count": 1
     },
     "local/user-soft-delete": {
       "count": 4
+    },
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "src/decorators/int-param.decorator.spec.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-call": {
+      "count": 4
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 5
     }
   },
   "src/email/email.config.ts": {
@@ -175,6 +365,9 @@
   "src/email/email.controller.ts": {
     "@typescript-eslint/explicit-function-return-type": {
       "count": 1
+    },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 5
     },
     "local/account-scope": {
       "count": 4
@@ -193,6 +386,9 @@
     }
   },
   "src/email/email.repository.ts": {
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 1
+    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
@@ -207,6 +403,9 @@
     }
   },
   "src/email/email.service.ts": {
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 2
+    },
     "local/has-spec": {
       "count": 1
     },
@@ -228,13 +427,16 @@
       "count": 1
     }
   },
-  "src/main.ts": {
-    "@typescript-eslint/no-floating-promises": {
+  "src/logging/single-line.logger.spec.ts": {
+    "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
   },
   "src/notifications/email-template.service.ts": {
     "local/has-spec": {
+      "count": 1
+    },
+    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -276,6 +478,9 @@
     "@typescript-eslint/explicit-function-return-type": {
       "count": 1
     },
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 3
+    },
     "local/account-scope": {
       "count": 1
     },
@@ -296,18 +501,15 @@
     }
   },
   "src/password/password.repository.ts": {
-    "local/has-spec": {
-      "count": 1
-    },
     "local/id-conversion": {
       "count": 4
     }
   },
   "src/password/password.service.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 2
+    "@typescript-eslint/no-unsafe-argument": {
+      "count": 3
     },
-    "local/has-spec": {
+    "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
     "local/no-prisma-row": {
@@ -319,7 +521,18 @@
       "count": 1
     }
   },
+  "src/user/user.authorization.spec.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 2
+    }
+  },
   "src/user/user.controller.ts": {
+    "@typescript-eslint/no-unsafe-member-access": {
+      "count": 2
+    },
+    "@typescript-eslint/require-await": {
+      "count": 1
+    },
     "local/has-spec": {
       "count": 1
     },
@@ -328,9 +541,6 @@
     }
   },
   "src/user/user.module.ts": {
-    "@typescript-eslint/no-restricted-imports": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 1
     }
@@ -348,6 +558,11 @@
       "count": 1
     },
     "local/no-duplicate-mapper": {
+      "count": 1
+    }
+  },
+  "test/app.e2e-spec.ts": {
+    "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     }
   }

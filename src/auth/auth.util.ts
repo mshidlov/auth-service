@@ -9,7 +9,7 @@ import {
 } from 'argon2';
 import { Injectable, Logger } from '@nestjs/common';
 import { AuthOptions } from './entities/auth-options.dto';
-import { password } from '../generated/prisma/client';
+import type { password } from '../generated/prisma/client';
 
 const pbkdf2 = promisify(pbkdf2Callback);
 

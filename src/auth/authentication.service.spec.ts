@@ -74,7 +74,8 @@ describe('AuthenticationService', () => {
           findUnique: async () => ({ userRole: [] }),
         },
         refresh_token: {
-          upsert: async ({ create }) => (row ??= { token: create.token }),
+          upsert: async ({ create }: { create: { token: string } }) =>
+            (row ??= { token: create.token }),
         },
       } as unknown as PrismaService),
     );

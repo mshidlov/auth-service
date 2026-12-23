@@ -3,9 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, describe, it } = require('node:test');
 const { ESLint } = require('eslint');
+const tsPlugin = require('@typescript-eslint/eslint-plugin');
 const conventions = require('./config');
 
-// Lints a small project with the real configuration. It lives inside the
+// Lints a small project with the real convention config. It lives inside the
 // repository so that its imports resolve to the installed packages.
 const root = path.join(__dirname, '.fixture');
 
@@ -214,22 +215,6 @@ const SYNTAX = 'no-restricted-syntax';
 const IMPORTS = '@typescript-eslint/no-restricted-imports';
 const NAMING = '@typescript-eslint/naming-convention';
 const violations = [
-  ['no-console', 'a1/x.util.ts', `console.log('x');`],
-  [
-    '@typescript-eslint/no-floating-promises',
-    'a2/x.util.ts',
-    `const f = async () => 1; f();`,
-  ],
-  [
-    '@typescript-eslint/no-misused-promises',
-    'a3/x.util.ts',
-    `export const f = () => [1].some(async () => false);`,
-  ],
-  [
-    '@typescript-eslint/no-unused-vars',
-    'a4/x.util.ts',
-    `export const f = (a: number, b: number) => b;`,
-  ],
   [
     '@typescript-eslint/prefer-readonly',
     'a5/x.util.ts',
@@ -587,9 +572,15 @@ const branchViolations = [
   ],
   [
     IMPORTS,
-    'module',
+    'guard',
     `import { PrismaService } from '../data-access'; export const x = PrismaService;`,
     'Only repositories',
+  ],
+  [
+    IMPORTS,
+    'service',
+    `import { user } from '../generated/prisma/client'; export type X = user;`,
+    'import type',
   ],
   [NAMING, 'util', `export class X { static some_name = 1; }`],
 
@@ -794,6 +785,11 @@ const mentioned = branchViolations.at(-1)[1].replace('.ts', '');
 
 /** [rule, role, code] that must not be reported. */
 const accepted = [
+  [
+    IMPORTS,
+    'service',
+    `import type { user } from '../generated/prisma/client'; export type X = user;`,
+  ],
   [SYNTAX, 'config', `export const x = process.env.X;`],
   [
     SYNTAX,
@@ -1046,7 +1042,16 @@ before(async () => {
   const eslint = new ESLint({
     cwd: root,
     overrideConfigFile: true,
-    baseConfig: conventions(root),
+    baseConfig: [
+      { ...tsPlugin.configs['flat/base'], files: ['**/*.ts'] },
+      {
+        files: ['**/*.ts'],
+        languageOptions: {
+          parserOptions: { projectService: true, tsconfigRootDir: root },
+        },
+      },
+      ...conventions(root),
+    ],
   });
   for (const { filePath, messages } of await eslint.lintFiles([
     'src/**/*.ts',
