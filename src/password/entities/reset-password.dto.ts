@@ -1,10 +1,12 @@
-import {IsNotEmpty, IsString, IsStrongPassword} from "class-validator";
+import {IsNotEmpty, IsString, IsStrongPassword, MaxLength} from "class-validator";
+import {PASSWORD_MAX_LENGTH} from "../../auth/entities/signup.request";
 
 export class ResetPasswordDto {
     @IsString()
     @IsNotEmpty()
     token: string;
 
+    @MaxLength(PASSWORD_MAX_LENGTH)
     @IsStrongPassword(
         {
             minLength: 8,
