@@ -80,6 +80,9 @@ describe('AuthenticationService', () => {
     beforeEach(() => {
       jest.resetAllMocks();
       sign.mockResolvedValue('jwt');
+      repository.getOrCreateUserRefreshToken.mockResolvedValue({
+        token: 'refresh',
+      });
       repository.getUserRolesAndPermissions.mockResolvedValue({
         roles: [],
         permissions: [],
