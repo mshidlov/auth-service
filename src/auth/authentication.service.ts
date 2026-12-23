@@ -328,6 +328,9 @@ export class AuthenticationService {
             throw new UnauthorizedException('Email is not verified by the SSO provider.');
         }
         const user = await this.authenticationRepository.getUserByProviderId(provider,profile.id)
+        if (user?.isBlocked || user?.isDeleted) {
+            throw new UnauthorizedException('User is blocked or deleted.');
+        }
         if(user){
             this.logger.log(`SSO login, user ${user.id}, ${provider} id ${profile.id}`)
             return this.loginSsoUser(user)
