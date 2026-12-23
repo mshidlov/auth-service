@@ -24,6 +24,7 @@ import { ProfilePayload } from './decorators';
 import { AuthGuard } from '@nestjs/passport';
 import { AuthenticationConf } from './authentication.conf';
 import { GoogleRedirectGuard } from './guards';
+import { describeError } from '../logging/describe-error';
 
 @Controller()
 export class AuthenticationController {
@@ -52,7 +53,6 @@ export class AuthenticationController {
     }
   }
 
-  //TODO: Unique constraint failed on the constraint: `user_username_key`
   @Post('signup')
   async signup(
     @Body() signupRequest: SignupRequest,
@@ -192,8 +192,8 @@ export class AuthenticationController {
       );
     } catch (error) {
       this.logger.error(
-        `Error in Google authentication, google id ${profile.id}, email ${profile.email}`,
-        error,
+        `Error in Google authentication, google id ${profile.id}`,
+        describeError(error),
       );
       res.redirect(
         HttpStatus.FOUND,
