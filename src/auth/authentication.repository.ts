@@ -252,7 +252,6 @@ export class AuthenticationRepository {
 
     async getUserByProviderId(single_sign_on_origin:single_sign_on_origin, id: string): Promise<user & {
         account: account;
-        refreshToken: refresh_token
     }> {
         return this.prismaService.user.findFirst({
             where: {
@@ -265,7 +264,6 @@ export class AuthenticationRepository {
             },
             include: {
                 account: true,
-                refreshToken: true,
             },
         })
     }
