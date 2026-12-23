@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   pull_request:
 
+# The job only checks out the code and runs npm scripts, so the token stays read-only
+permissions:
+  contents: read
+
 jobs:
   validate-code:
     name: Validate Code
