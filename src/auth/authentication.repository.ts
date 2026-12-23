@@ -12,6 +12,7 @@ import {
     Prisma, privilege, single_sign_on_origin
 } from "../generated/prisma/client";
 import { randomBytes } from 'crypto';
+import {PasswordHash} from "./auth.util";
 
 type transaction = Prisma.TransactionClient;
 
@@ -120,7 +121,7 @@ export class AuthenticationRepository {
                         salt,
                         password,
                         iterations,
-                        pepperVersion: pepperVersion.toString(),
+                        pepperVersion,
                     },
                 },
             },
@@ -138,6 +139,23 @@ export class AuthenticationRepository {
                 password: true,
             },
         });
+    }
+
+    /** Matches on the old hash too, so a password changed in the meantime is not overwritten. */
+    async replacePasswordHash(current: password, replacement: PasswordHash): Promise<boolean> {
+        const {count} = await this.prismaService.password.updateMany({
+            where: {
+                id: current.id,
+                password: current.password,
+            },
+            data: {
+                salt: replacement.salt,
+                password: replacement.hash,
+                iterations: replacement.iterations,
+                pepperVersion: replacement.pepperVersion,
+            },
+        });
+        return count > 0;
     }
 
     async deleteRefreshToken(userId: number, refresh_token: string): Promise<refresh_token> {

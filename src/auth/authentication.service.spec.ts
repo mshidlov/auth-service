@@ -9,7 +9,10 @@ describe('AuthenticationService', () => {
   it('puts the database privileges into the access token', async () => {
     const sign = jest.fn().mockResolvedValue('jwt');
     const service = new AuthenticationService(
-      { isPasswordCorrect: async () => true } as unknown as AuthUtils,
+      {
+        isPasswordCorrect: async () => true,
+        needsRehash: () => false,
+      } as unknown as AuthUtils,
       { sign } as unknown as TokenService,
       {
         getUserByUsername: async () => ({
