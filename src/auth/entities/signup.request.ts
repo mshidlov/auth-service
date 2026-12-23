@@ -7,6 +7,7 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
+import { DoesNotContainProperty, IsNotCommonPassword } from '../../decorators';
 
 // Length of the user.username column (Prisma's default VARCHAR for MySQL)
 export const USERNAME_MAX_LENGTH = 191;
@@ -44,5 +45,7 @@ export class SignupRequest {
         'password must be longer than or equal to 8 characters, contain at least 1 uppercase letter, 1 special character, and 1 number',
     },
   )
+  @IsNotCommonPassword()
+  @DoesNotContainProperty('username')
   password: string;
 }

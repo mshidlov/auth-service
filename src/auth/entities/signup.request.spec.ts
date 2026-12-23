@@ -30,7 +30,7 @@ describe('SignupRequest password', () => {
 });
 
 describe('SignupRequest username', () => {
-  const password = 'Passw0rd!';
+  const password = 'Lamp#Stone42';
   const validate = (metatype: new () => object, username: unknown) =>
     new ValidationPipe().transform(
       { username, password },

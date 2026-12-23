@@ -5,6 +5,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { PASSWORD_MAX_LENGTH } from '../../auth/entities/signup.request';
+import { IsNotCommonPassword } from '../../decorators';
 
 export class ResetPasswordDto {
   @IsString()
@@ -25,6 +26,7 @@ export class ResetPasswordDto {
         'password must be longer than or equal to 8 characters, contain at least 1 uppercase letter, 1 special character, and 1 number',
     },
   )
+  @IsNotCommonPassword()
   @IsNotEmpty()
   newPassword: string;
 }
