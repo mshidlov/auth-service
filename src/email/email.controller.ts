@@ -14,11 +14,11 @@ export class EmailController{
 
     constructor(private emailService: EmailService) {
     }
-    @Post(':user-id/email')
+    @Post(':userId/email')
     @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.UPDATE})
     async createEmail(
         @JwtPayload() jwtPayload: JwtPayloadDto,
-        @IntParam('user-id') userId:number,
+        @IntParam('userId') userId:number,
                       @Body() createEmailAddressDto:CreateEmailAddressDto): Promise<EmailAddressDto> {
         try {
             this.logger.log(`User ${jwtPayload.id} is creating email for user ${userId}`);
@@ -31,12 +31,12 @@ export class EmailController{
         }
     }
 
-    @Get(':user-id/email/:email-id')
+    @Get(':userId/email/:emailId')
     @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.READ})
     async getEmail(
         @JwtPayload() jwtPayload: JwtPayloadDto,
-        @IntParam('user-id') userId:number,
-                   @IntParam('email-id') emailId:number): Promise<EmailAddressDto> {
+        @IntParam('userId') userId:number,
+                   @IntParam('emailId') emailId:number): Promise<EmailAddressDto> {
         try {
             this.logger.log(`User ${jwtPayload.id} is getting email ${emailId} for user ${userId}`);
             const response = await this.emailService.getEmail(userId,emailId);
@@ -49,10 +49,10 @@ export class EmailController{
     }
 
     @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.READ})
-    @Get(':user-id/email')
+    @Get(':userId/email')
     async getEmails(
         @JwtPayload() jwtPayload: JwtPayloadDto,
-        @IntParam('user-id') userId:number): Promise<EmailAddressDto[]> {
+        @IntParam('userId') userId:number): Promise<EmailAddressDto[]> {
         try {
             this.logger.log(`User ${jwtPayload.id} is getting emails for user ${userId}`);
             const response = await this.emailService.getEmails(userId);
@@ -65,11 +65,11 @@ export class EmailController{
     }
 
     @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.DELETE})
-    @Delete(':user-id/email/:email-id')
+    @Delete(':userId/email/:emailId')
     async deleteEmail(
         @JwtPayload() jwtPayload: JwtPayloadDto,
-        @IntParam('user-id') userId:number,
-        @IntParam('email-id') emailId:number): Promise<void> {
+        @IntParam('userId') userId:number,
+        @IntParam('emailId') emailId:number): Promise<void> {
         try {
             this.logger.log(`User ${jwtPayload.id} is deleting email ${emailId} for user ${userId}`);
             await this.emailService.deleteEmail(userId,emailId);
@@ -81,10 +81,10 @@ export class EmailController{
     }
 
     @Public()
-    @Get(':user-id/email/:email-id/verify/:token')
+    @Get(':userId/email/:emailId/verify/:token')
     async verifyEmail(
-        @IntParam('user-id') userId:number,
-        @IntParam('email-id') emailId:number,
+        @IntParam('userId') userId:number,
+        @IntParam('emailId') emailId:number,
         @Param('token') token:string){
         try{
             this.logger.log(`User ${userId} is verifying email ${emailId}`);

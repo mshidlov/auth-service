@@ -29,11 +29,11 @@ export class UserController {
         }
     }
 
-    @Put(':user-id')
+    @Put(':userId')
     @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.UPDATE})
     async updateUser(
         @JwtPayload() jwtPayload: JwtPayloadDto,
-        @IntParam('user-id') userId:number,
+        @IntParam('userId') userId:number,
         @Body() updateUserDto:UpdateUserDto):Promise<UserDto> {
         try {
             this.logger.log(`User ${jwtPayload.id} is updating user ${userId}`);
@@ -46,11 +46,11 @@ export class UserController {
         }
     }
 
-    @Delete(':user-id')
+    @Delete(':userId')
     @RequirePermissions({resource: 'user', privilege: PrivilegeEnum.DELETE})
     async deleteUser(
         @JwtPayload() _jwtPayload: JwtPayloadDto,
-        @IntParam('user-id') _userId:number):Promise<void>{
+        @IntParam('userId') _userId:number):Promise<void>{
         throw new NotImplementedException("Delete user is not implemented");
     }
 }

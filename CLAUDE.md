@@ -75,7 +75,7 @@ Each feature directory follows `*.controller.ts` → `*.service.ts` → `*.repos
 `JwtGuard` is applied per controller with `@UseGuards(JwtGuard)` (it is not a global guard). It honors `@Public()` and `@RequirePermissions({ resource, privilege })` from `src/auth/decorators`; every listed permission must be in the token's `{ r, p[] }` claims, otherwise the request gets 403.
 
 - User routes are scoped to the caller's account: `UserRepository` filters on the JWT's `account`, so a user in another account answers 404. `GET /user/:id` needs no permission; `PUT` and `DELETE` require `user` `U` / `D`.
-- `PUT` and `DELETE /user/:user-id` still do not match normal URLs, because `:user-id` is not a valid Express parameter name.
+- `DELETE /user/:userId` is routed but answers 501 (not implemented). Name route parameters with word characters only (`:userId`, not `:user-id`): Express ends the name at the hyphen, so the route never matches.
 - The unwired email and password controllers use `@RequirePermissions` but have no account check yet; add one before registering them.
 
 ### Data model (`prisma/schema.prisma`)
