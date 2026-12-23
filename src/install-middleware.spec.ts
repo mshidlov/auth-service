@@ -3,7 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import request from 'supertest';
-import { createCorsOptions } from './cors-options';
+import { createCorsOptions, parseAllowedOrigins } from './cors-options';
 import { installMiddleware } from './install-middleware';
 import { requestLogPrefix } from './logging/request-context';
 
@@ -34,6 +34,7 @@ describe('installMiddleware', () => {
       app,
       trustProxy,
       createCorsOptions('https://app.example.com', undefined),
+      parseAllowedOrigins('https://app.example.com'),
     );
     await app.listen(0, '127.0.0.1');
     return request(app.getHttpServer());

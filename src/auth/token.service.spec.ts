@@ -107,7 +107,7 @@ describe('TokenService', () => {
       const token = await create();
 
       await expect(refresh(token)).rejects.toMatchObject({ status: 401 });
-      await expect(authentication.logout(token, 'r', 7)).rejects.toMatchObject({
+      await expect(authentication.logout(token, 'r')).rejects.toMatchObject({
         status: 401,
       });
       expect(getRefreshToken).not.toHaveBeenCalled();

@@ -41,7 +41,7 @@
   },
   "src/auth/authentication.controller.ts": {
     "@typescript-eslint/explicit-function-return-type": {
-      "count": 4
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
@@ -57,9 +57,6 @@
     },
     "local/guarded-routes": {
       "count": 4
-    },
-    "local/route-params": {
-      "count": 1
     }
   },
   "src/auth/authentication.logging.spec.ts": {
@@ -113,9 +110,6 @@
     },
     "local/no-duplicate-mapper": {
       "count": 2
-    },
-    "local/no-prisma-row": {
-      "count": 1
     },
     "no-restricted-syntax": {
       "count": 2

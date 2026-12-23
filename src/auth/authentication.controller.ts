@@ -2,11 +2,10 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   HttpException,
   HttpStatus,
   Logger,
-  Param,
-  ParseIntPipe,
   Post,
   Req,
   Res,
@@ -25,6 +24,11 @@ import { ProfilePayload } from './decorators';
 import { AuthGuard } from '@nestjs/passport';
 import { AuthenticationConf } from './authentication.conf';
 import { GoogleRedirectGuard } from './guards';
+import {
+  clearTokenCookies,
+  readTokenCookies,
+  setTokenCookies,
+} from './token-cookies';
 import { describeError } from '../logging/describe-error';
 
 @Controller()
@@ -45,7 +49,7 @@ export class AuthenticationController {
       // The username is not logged: people type passwords into that field by mistake.
       this.logger.log('Login attempt');
       const result = await this.authenticationService.login(loginRequest);
-      this.setCookies(response, result.access_token, result.refresh_token);
+      setTokenCookies(response, result);
       this.logger.log(`Login successful for user ${result.user.id}`);
       return result;
     } catch (error) {
@@ -66,7 +70,7 @@ export class AuthenticationController {
         signupRequest.username,
         signupRequest.email,
       );
-      this.setCookies(response, result.access_token, result.refresh_token);
+      setTokenCookies(response, result);
       this.logger.log(`Signup successful for user ${result.user.id}`);
       return result;
     } catch (error) {
@@ -75,40 +79,44 @@ export class AuthenticationController {
     }
   }
 
-  @Get('logout/:userId')
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
   async logout(
-    @Param('userId', ParseIntPipe) userId: number,
     @Req() req: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    this.logger.log(`Logout attempt for user ${userId}`);
-    const cookies = this.tokenCookies(req);
+    this.logger.log('Logout attempt');
+    const cookies = readTokenCookies(req);
     if (!cookies) {
       this.logger.log('Logout skipped: no token cookies');
       return;
     }
     try {
-      await this.authenticationService.logout(
+      const userId = await this.authenticationService.logout(
         cookies.access_token,
         cookies.refresh_token,
-        userId,
       );
-      this.clearCookies(response);
+      clearTokenCookies(response);
       this.logger.log(`Logout successful for user ${userId}`);
     } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        // The session is already gone, and scripts cannot remove these cookies
+        clearTokenCookies(response);
+      }
       this.logger.error(`Logout failed: ${this.failureReason(error)}`);
       throw error;
     }
   }
 
-  @Get('refresh')
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
   async refresh(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<Omit<LoginResponse, 'user'>> {
     try {
       this.logger.log('Refresh attempt');
-      const cookies = this.tokenCookies(req);
+      const cookies = readTokenCookies(req);
       if (
         !cookies &&
         !(req.headers['x-refresh-token'] && req.headers.authorization)
@@ -126,7 +134,7 @@ export class AuthenticationController {
                 }
               : undefined,
         });
-      this.setCookies(res, access_token, refresh_token);
+      setTokenCookies(res, { access_token, refresh_token });
       this.logger.log('Refresh successful');
       return {
         access_token,
@@ -144,39 +152,6 @@ export class AuthenticationController {
       return error.message;
     }
     return error instanceof Error ? error.name : 'unknown error';
-  }
-
-  /** The token cookies, if both are usable. cookie-parser can also produce values that are not strings. */
-  private tokenCookies(
-    req: Request,
-  ): { access_token: string; refresh_token: string } | undefined {
-    const { access_token, refresh_token } = req.cookies;
-    if (
-      typeof access_token !== 'string' ||
-      typeof refresh_token !== 'string' ||
-      !access_token ||
-      !refresh_token
-    ) {
-      return undefined;
-    }
-    return { access_token, refresh_token };
-  }
-
-  private setCookies(
-    res: Response,
-    access_token: string,
-    refresh_token: string,
-  ) {
-    res.cookie('access_token', access_token, { httpOnly: true, secure: true });
-    res.cookie('refresh_token', refresh_token, {
-      httpOnly: true,
-      secure: true,
-    });
-  }
-
-  private clearCookies(res: Response) {
-    res.clearCookie('access_token');
-    res.clearCookie('refresh_token');
   }
 
   @Get('google/login')
@@ -208,7 +183,7 @@ export class AuthenticationController {
 
     try {
       const result = await this.authenticationService.sso('GOOGLE', profile);
-      this.setCookies(res, result.access_token, result.refresh_token);
+      setTokenCookies(res, result);
       this.logger.log(
         `Google authentication successful for user ${result.user.id}`,
       );

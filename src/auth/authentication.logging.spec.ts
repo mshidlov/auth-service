@@ -197,7 +197,7 @@ describe('authentication logging', () => {
     );
 
     await expect(
-      service.logout('access', 'refresh-token-value', 7),
+      service.logout('access', 'refresh-token-value'),
     ).rejects.toThrow('token mismatch');
 
     expect(output()).toContain('User 7 failed logout');
@@ -224,7 +224,7 @@ describe('authentication logging', () => {
     );
 
     await expect(
-      service.logout('access', 'refresh-token-value', 7),
+      service.logout('access', 'refresh-token-value'),
     ).rejects.toThrow('invocation');
 
     expect(output()).toContain('User 7 failed logout');

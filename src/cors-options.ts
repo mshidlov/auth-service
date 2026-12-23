@@ -22,6 +22,17 @@ function normalizeOrigin(entry: string): string {
   return origin === 'null' ? candidate : origin;
 }
 
+/** The origins listed in CORS_ORIGIN; none if it is unset or `*`. */
+export function parseAllowedOrigins(corsOrigin: string | undefined): string[] {
+  const entries = (corsOrigin ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return entries.every((entry) => entry === '*')
+    ? []
+    : entries.map(normalizeOrigin);
+}
+
 /**
  * Builds the CORS configuration from the CORS_ORIGIN environment variable.
  *
@@ -33,12 +44,9 @@ export function createCorsOptions(
   corsOrigin: string | undefined,
   nodeEnv: string | undefined,
 ): CorsOptions | CorsOptionsDelegate<Request> {
-  const entries = (corsOrigin ?? '')
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean);
+  const allowedOrigins = parseAllowedOrigins(corsOrigin);
 
-  if (entries.length === 0 || entries.every((entry) => entry === '*')) {
+  if (allowedOrigins.length === 0) {
     if (nodeEnv === 'production') {
       throw new Error(
         'CORS_ORIGIN must list the allowed origins when NODE_ENV is "production"',
@@ -46,8 +54,6 @@ export function createCorsOptions(
     }
     return { origin: '*', credentials: false };
   }
-
-  const allowedOrigins = entries.map(normalizeOrigin);
 
   // A delegate, because static options would send
   // Access-Control-Allow-Credentials to origins that are not on the list too.

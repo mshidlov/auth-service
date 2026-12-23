@@ -46,8 +46,8 @@
 									"const cookies = pm.cookies;\r",
 									"\r",
 									"// Access a specific cookie by name\r",
-									"const JWT = cookies.get('authentication');\r",
-									"const refreshToken = cookies.get('refresh_token');\r",
+									"const JWT = cookies.get('__Host-access_token');\r",
+									"const refreshToken = cookies.get('__Host-refresh_token');\r",
 									"\r",
 									"// Parse the response body\r",
 									"let response = pm.response.json();\r",
@@ -88,26 +88,20 @@
 				{
 					"name": "logout",
 					"request": {
-						"auth": {
-							"type": "bearer",
-							"bearer": [
-								{
-									"key": "token",
-									"value": "{{user-token}}",
-									"type": "string"
-								}
-							]
-						},
-						"method": "GET",
-						"header": [],
+						"method": "POST",
+						"header": [
+							{
+								"key": "Cookie",
+								"value": "__Host-access_token={{user-token}};__Host-refresh_token={{user-refresh-token}};"
+							}
+						],
 						"url": {
-							"raw": "{{host}}/logout/{{user-id}}",
+							"raw": "{{host}}/logout",
 							"host": [
 								"{{host}}"
 							],
 							"path": [
-								"logout",
-								"{{user-id}}"
+								"logout"
 							]
 						}
 					},
@@ -126,7 +120,7 @@
 								}
 							]
 						},
-						"method": "GET",
+						"method": "POST",
 						"header": [
 							{
 								"key": "x-refresh-token",
@@ -149,11 +143,11 @@
 				{
 					"name": "refresh jwt (cookies)",
 					"request": {
-						"method": "GET",
+						"method": "POST",
 						"header": [
 							{
 								"key": "Cookie",
-								"value": "access_token={{user-token}};refresh_token={{user-refresh-token}};",
+								"value": "__Host-access_token={{user-token}};__Host-refresh_token={{user-refresh-token}};",
 								"uuid": "f6394c9d-f3e2-42ee-8331-14e201d6ce2e"
 							}
 						],
