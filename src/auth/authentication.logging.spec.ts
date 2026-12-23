@@ -37,11 +37,11 @@ describe('authentication logging', () => {
 
     it('logs no part of the secrets', () => {
       const result = conf({
-        JWT_SECRET: 'jwt-secret-value',
+        JWT_SECRET: 'jwt-secret-value-of-at-least-32-bytes',
         GOOGLE_CLIENT_SECRET: 'google-secret-value',
       });
 
-      expect(result.jwt_secret).toBe('jwt-secret-value');
+      expect(result.jwt_secret).toBe('jwt-secret-value-of-at-least-32-bytes');
       expect(output()).toContain('JWT_SECRET = *****"');
       expect(output()).toContain('GOOGLE_CLIENT_SECRET = *****"');
       expect(output()).not.toContain('jwt');
@@ -51,11 +51,20 @@ describe('authentication logging', () => {
     it.each(['JWT_SECRET', 'GOOGLE_CLIENT_SECRET'])(
       'still fails when %s is unset',
       (name) => {
-        const values = { JWT_SECRET: 'a', GOOGLE_CLIENT_SECRET: 'b' };
+        const values = {
+          JWT_SECRET: 'a'.repeat(32),
+          GOOGLE_CLIENT_SECRET: 'b',
+        };
         delete values[name];
         expect(() => conf(values)).toThrow(`${name} is not set`);
       },
     );
+
+    it('fails when JWT_SECRET is shorter than 32 bytes', () => {
+      expect(() =>
+        conf({ JWT_SECRET: 'a'.repeat(31), GOOGLE_CLIENT_SECRET: 'b' }),
+      ).toThrow('JWT_SECRET must be at least 32 bytes long');
+    });
   });
 
   describe('AuthenticationController', () => {
@@ -103,7 +112,11 @@ describe('authentication logging', () => {
   it('a failed logout does not log the refresh token', async () => {
     const service = new AuthenticationService(
       null,
-      { decode: async () => ({ payload: { id: 7 } }) } as any,
+      {
+        decode: async () => ({
+          payload: { id: 7, account: 1, roles: [], permissions: [] },
+        }),
+      } as any,
       {
         deleteRefreshToken: async () => {
           throw new UnauthorizedException('token mismatch');

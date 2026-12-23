@@ -1,16 +1,25 @@
 import { Controller, Get, INestApplication, UseGuards } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { sign } from 'jsonwebtoken';
+import { sign as signJwt, SignOptions } from 'jsonwebtoken';
 import request from 'supertest';
+import type { App } from 'supertest/types';
 import { RequirePermissions } from '../auth/decorators';
 import { PrivilegeEnum } from '../auth/entities';
 import { JwtGuard } from '../auth/guards';
 import { JwtStrategy } from '../auth/strategies/jwt.strategy';
+import { TOKEN_ISSUER, TokenPurpose } from '../auth/token-purpose';
 import { PrismaService } from '../data-access';
 import { UserModule } from './user.module';
 import { UserService } from './user.service';
 
 const SECRET = 'unit-test-secret';
+
+const sign = (claims: string | object, secret: string, options?: SignOptions) =>
+  signJwt(
+    claims,
+    secret,
+    options ?? { issuer: TOKEN_ISSUER, audience: TokenPurpose.ACCESS },
+  );
 
 @UseGuards(JwtGuard)
 @Controller('guarded')
@@ -33,14 +42,15 @@ describe('user authorization', () => {
     { id: 3n, accountId: 20n, isDeleted: false },
   ];
   // Like Prisma, ignores filters whose value is undefined
-  const find = (where: Record<string, unknown>) =>
+  type Where = Record<string, unknown>;
+  const find = (where: Where) =>
     rows.find((row) =>
       Object.entries(where).every(
         ([key, value]) => value === undefined || row[key] == value,
       ),
     ) ?? null;
-  const update = jest.fn(async ({ where }) => find(where));
-  let app: INestApplication;
+  const update = jest.fn(async ({ where }: { where: Where }) => find(where));
+  let app: INestApplication<App>;
 
   const get = (path: string, claims?: object) => {
     const req = request(app.getHttpServer()).get(path);
@@ -64,7 +74,10 @@ describe('user authorization', () => {
     })
       .overrideProvider(PrismaService)
       .useValue({
-        user: { findUnique: async ({ where }) => find(where), update },
+        user: {
+          findUnique: async ({ where }: { where: Where }) => find(where),
+          update,
+        },
       })
       .compile();
     app = module.createNestApplication({ logger: false });
@@ -87,8 +100,44 @@ describe('user authorization', () => {
       await get('/guarded', claims(permissions)).expect(status);
     });
 
-    it('denies a token without a permissions claim', async () => {
-      await get('/guarded', { id: 1, account: 10 }).expect(403);
+    it.each([
+      ['permissions', { id: 1, account: 10, roles: [] }],
+      ['account', { id: 1, roles: [], permissions: [] }],
+      ['a numeric id', { ...claims(), id: '1' }],
+      ['well-formed permissions', claims([{ r: 'user', p: 'RU' }])],
+      ['object permissions', claims([null])],
+    ])('rejects a token without %s', async (_name, payload) => {
+      await get('/guarded', payload).expect(401);
+    });
+
+    it.each<[string, string | object, SignOptions]>([
+      ['no issuer or audience', claims(), {}],
+      ['no audience', claims(), { issuer: TOKEN_ISSUER }],
+      [
+        'another issuer',
+        claims(),
+        { issuer: 'other', audience: TokenPurpose.ACCESS },
+      ],
+      [
+        'the password-reset audience',
+        claims(),
+        { issuer: TOKEN_ISSUER, audience: TokenPurpose.PASSWORD_RESET },
+      ],
+      [
+        'another algorithm',
+        claims(),
+        {
+          issuer: TOKEN_ISSUER,
+          audience: TokenPurpose.ACCESS,
+          algorithm: 'HS512',
+        },
+      ],
+      ['a bare string payload', '1', {}],
+    ])('rejects a token with %s', async (_name, payload, options) => {
+      await request(app.getHttpServer())
+        .get('/user/1')
+        .set('Authorization', `Bearer ${sign(payload, SECRET, options)}`)
+        .expect(401);
     });
 
     it('rejects a request without a token', async () => {
@@ -120,8 +169,8 @@ describe('user authorization', () => {
       await get('/user/3', claims()).expect(404);
     });
 
-    it('does not return a user when the token has no account', async () => {
-      await get('/user/1', { id: 1 }).expect(500);
+    it('rejects a token that has no account', async () => {
+      await get('/user/1', { id: 1 }).expect(401);
     });
 
     it('answers 400 for an id that is not a number', async () => {

@@ -3,7 +3,8 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { TokenService } from '../auth/token.service';
+import { JwtPayload, TokenService } from '../auth/token.service';
+import { TokenPurpose } from '../auth/token-purpose';
 import { PasswordRepository } from './password.repository';
 import { PasswordConfig } from './password.config';
 import { AuthUtils } from '../auth/auth.util';
@@ -25,7 +26,10 @@ export class PasswordService {
     email: string,
   ): Promise<{ userId: number; emailId: number }> {
     const userEmail = await this.passwordRepository.getEmail(email);
-    const token = await this.tokenService.sign({ id: userEmail.user.id });
+    const token = await this.tokenService.sign(
+      { id: Number(userEmail.user.id) },
+      TokenPurpose.PASSWORD_RESET,
+    );
     const resetPasswordLink = `${this.passwordConfig.resetPasswordPageURL}?identity=${encodeURIComponent(token)}`;
     await this.mailingService.sendResetPassword(
       userEmail.email,
@@ -42,8 +46,11 @@ export class PasswordService {
     token: string,
     newPassword: string,
   ): Promise<{ userId: number }> {
-    const decodedToken = await this.tokenService.verify(token);
-    const userId = JSON.parse(decodedToken.payload.substring)?.id;
+    const decodedToken = await this.tokenService.verify(
+      token,
+      TokenPurpose.PASSWORD_RESET,
+    );
+    const userId = (decodedToken.payload as JwtPayload).id;
 
     const password = await this.passwordRepository.getPassword(userId);
     const history = await this.passwordRepository.getPasswordHistory(userId);
