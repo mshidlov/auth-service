@@ -18,6 +18,22 @@ import { PasswordHash } from './auth.util';
 
 type transaction = Prisma.TransactionClient;
 
+/** `meta.modelName` is no help here: it is `user` for every row of the nested create. */
+function isUsernameTaken(error: unknown): boolean {
+  if (
+    !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+    error.code !== 'P2002'
+  ) {
+    return false;
+  }
+  const meta = error.meta as {
+    driverAdapterError?: { cause?: { constraint?: { index?: string } } };
+  };
+  return (
+    meta?.driverAdapterError?.cause?.constraint?.index === 'user_username_key'
+  );
+}
+
 @Injectable()
 export class AuthenticationRepository {
   constructor(private readonly prismaService: PrismaService) {}
@@ -37,32 +53,39 @@ export class AuthenticationRepository {
     permissions: permission[];
     userRole: user_role & { role: role };
   }> {
-    return this.prismaService.$transaction(async (prisma) => {
-      const user = await this.createUser(
-        prisma,
-        username,
-        salt,
-        hash,
-        iterations,
-        pepperVersion,
-      );
-      const permissions = await this.getPermissions(prisma);
-      const userRole = await this.createAccountOwnerRole(
-        prisma,
-        user.id,
-        user.accountId,
-        permissions,
-      );
-      return {
-        user,
-        permissions,
-        userRole,
-      };
-    });
+    return this.prismaService
+      .$transaction(async (prisma) => {
+        const user = await this.createUser(
+          prisma,
+          username,
+          salt,
+          hash,
+          iterations,
+          pepperVersion,
+        );
+        const permissions = await this.getPermissions(prisma);
+        const userRole = await this.createAccountOwnerRole(
+          prisma,
+          user.id,
+          user.accountId,
+          permissions,
+        );
+        return {
+          user,
+          permissions,
+          userRole,
+        };
+      })
+      .catch((error: unknown) => {
+        // A concurrent signup can take the username after the service checked it
+        throw isUsernameTaken(error)
+          ? new UnauthorizedException('Username is already taken.')
+          : error;
+      });
   }
 
   private async getPermissions(prisma: transaction): Promise<permission[]> {
-    return prisma.permission.findMany();
+    return prisma.permission.findMany({ where: { grantedToOwners: true } });
   }
 
   private async createAccountOwnerRole(

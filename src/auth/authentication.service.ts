@@ -16,6 +16,7 @@ import { AuthUtils } from './auth.util';
 import { Jwt, TokenService } from './token.service';
 import { TokenPurpose } from './token-purpose';
 import { parseAccessTokenPayload } from './access-token-payload';
+import { describeError } from '../logging/describe-error';
 import { setRequestUser } from '../logging/request-context';
 import { AuthenticationRepository } from './authentication.repository';
 import type {
@@ -195,7 +196,8 @@ export class AuthenticationService {
       return token;
     } catch (error) {
       this.logger.error(
-        `User ${jwtPayload.id} failed logout user ${userId} with error: ${error.message}`,
+        `User ${jwtPayload.id} failed logout user ${userId}`,
+        describeError(error),
       );
       throw error;
     }
