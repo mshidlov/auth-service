@@ -2,6 +2,7 @@ import { UnauthorizedException } from '@nestjs/common';
 import { AuthenticationService } from './authentication.service';
 import { AuthenticationRepository } from './authentication.repository';
 import { AuthUtils } from './auth.util';
+import { PrismaService } from '../data-access';
 import { SsoPayloadDto } from './entities';
 import { TokenPurpose } from './token-purpose';
 import { TokenService } from './token.service';
@@ -47,6 +48,53 @@ describe('AuthenticationService', () => {
       },
       TokenPurpose.ACCESS,
     );
+  });
+
+  describe('SSO login of an existing user', () => {
+    const profile = {
+      id: 'google-id',
+      email: 'user@gmail.test',
+      username: 'user@gmail.test',
+      firstName: 'First',
+      lastName: 'Last',
+      verified: true,
+    };
+    // The user's refresh_token row, null when there is none
+    let row: { token: string } | null;
+    const service = new AuthenticationService(
+      {} as AuthUtils,
+      { sign: async () => 'jwt' } as unknown as TokenService,
+      new AuthenticationRepository({
+        user: {
+          findFirst: async () => ({
+            id: 1n,
+            accountId: 10n,
+            refreshToken: row,
+          }),
+          findUnique: async () => ({ userRole: [] }),
+        },
+        refresh_token: {
+          upsert: async ({ create }) => (row ??= { token: create.token }),
+        },
+      } as unknown as PrismaService),
+    );
+
+    it('reuses the existing refresh token', async () => {
+      row = { token: 'existing' };
+
+      const { refresh_token } = await service.sso('GOOGLE', profile);
+
+      expect(refresh_token).toBe('existing');
+    });
+
+    it('creates a refresh token after logout deleted it', async () => {
+      row = null;
+
+      const { refresh_token } = await service.sso('GOOGLE', profile);
+
+      expect(refresh_token).toMatch(/^[0-9a-f]{64}$/);
+      expect(row).toEqual({ token: refresh_token });
+    });
   });
 
   describe('sso', () => {
