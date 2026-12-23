@@ -56,12 +56,7 @@ export class PasswordService {
     if (
       [password, ...history].some(
         async (password) =>
-          await this.authUtils.isPasswordCorrect(
-            password.password,
-            password.salt,
-            password.iterations,
-            newPassword,
-          ),
+          await this.authUtils.isPasswordCorrect(password, newPassword),
       )
     ) {
       throw new ConflictException('Password already used');
@@ -85,9 +80,7 @@ export class PasswordService {
     const password = await this.passwordRepository.getPassword(userId);
     if (
       !(await this.authUtils.isPasswordCorrect(
-        password.password,
-        password.salt,
-        password.iterations,
+        password,
         updatePasswordDto.oldPassword,
       ))
     ) {
@@ -98,9 +91,7 @@ export class PasswordService {
       [password, ...history].some(
         async (password) =>
           await this.authUtils.isPasswordCorrect(
-            password.password,
-            password.salt,
-            password.iterations,
+            password,
             updatePasswordDto.newPassword,
           ),
       )

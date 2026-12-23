@@ -1013,6 +1013,7 @@ const accepted = [
   ],
 
   ...[
+    'factory',
     'filter',
     'pipe',
     'interceptor',

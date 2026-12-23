@@ -6,7 +6,12 @@
   },
   "src/app.module.ts": {
     "local/import-via-index": {
-      "count": 2
+      "count": 1
+    }
+  },
+  "src/auth/auth-options.factory.ts": {
+    "local/import-via-index": {
+      "count": 1
     }
   },
   "src/auth/auth.util.ts": {
@@ -16,7 +21,7 @@
   },
   "src/auth/authentication.conf.ts": {
     "@typescript-eslint/naming-convention": {
-      "count": 7
+      "count": 8
     },
     "local/file-naming": {
       "count": 1
@@ -251,6 +256,9 @@
   },
   "src/password/entities/reset-password.dto.ts": {
     "local/entity-exported": {
+      "count": 1
+    },
+    "local/import-via-index": {
       "count": 1
     }
   },

@@ -6,21 +6,17 @@ import { PrismaService } from '../data-access';
 import { TokenService } from './token.service';
 import { AuthenticationController } from './authentication.controller';
 import { AuthOptions } from './entities/auth-options.dto';
+import { AuthenticationConf } from './authentication.conf';
+import { createAuthOptions } from './auth-options.factory';
 
 @Module({
   controllers: [AuthenticationController],
   providers: [
     {
       provide: AuthOptions,
-      useValue: {
-        saltLength: 64,
-        hashLength: 64,
-        iterations: 1,
-        digest: 'sha512',
-        algorithm: 'pbkdf2',
-        pepper: '',
-        pepperVersion: 1,
-      },
+      useFactory: (conf: AuthenticationConf) =>
+        createAuthOptions(conf.password_pepper),
+      inject: [AuthenticationConf],
     },
     PrismaService,
     TokenService,

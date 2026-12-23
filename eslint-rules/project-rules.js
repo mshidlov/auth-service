@@ -21,6 +21,7 @@ const ROLES = [
   'dto',
   'enum',
   'exception',
+  'factory',
   'filter',
   'guard',
   'interceptor',
