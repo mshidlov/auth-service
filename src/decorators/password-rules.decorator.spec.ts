@@ -106,7 +106,7 @@ describe('passwords containing the username', () => {
     ['matan', 'Matan#Lamp42'],
     ['Matan', 'Lamp42#mATAN'],
     ['matan', 'Lamp-matan-42'],
-    ['a.b+(c', 'Lamp42#A.B+(C'],
+    ['a.b-_c', 'Lamp42#A.B-_C'],
   ])('rejects %s in %s', async (username, password) => {
     expect(await signup(username, password)).toEqual(rejected);
   });
@@ -114,6 +114,7 @@ describe('passwords containing the username', () => {
   it.each([
     ['a different username', 'daniela', 'Daniel#Lamp42'],
     ['a very short username', 'dan', 'Dan#Lamp42!'],
+    ['a dot that is not a wildcard', 'a.b-_c', 'Lamp42#AxB-_C'],
   ])('accepts %s', async (_name, username, password) => {
     expect(await signup(username, password)).toEqual([]);
   });
