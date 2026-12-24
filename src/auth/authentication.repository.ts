@@ -396,9 +396,9 @@ export class AuthenticationRepository {
   }
 
   /**
-   * Finds an unexpired token of this user, also one that was used before. The user is read
-   * in a later query than the token, so a logout can come in between. That is safe only
-   * because rotateRefreshToken then finds the session gone, and nothing is issued.
+   * Finds an unexpired token of this user, also one that was used before. Prisma reads
+   * the token, the session and the user in separate queries, so a logout can come in
+   * between: then the session is null here, or rotateRefreshToken finds it gone.
    */
   async getRefreshToken(
     userId: number,

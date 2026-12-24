@@ -181,6 +181,17 @@ describe('AuthenticationService', () => {
       );
     });
 
+    it('rejects a token whose session a logout deleted during the read', async () => {
+      repository.getRefreshToken.mockResolvedValue({
+        id: 3n,
+        sessionId: 2n,
+        session: null,
+      });
+
+      await expect(refresh()).rejects.toThrow(UnauthorizedException);
+      expect(repository.rotateRefreshToken).not.toHaveBeenCalled();
+    });
+
     it.each([
       ['reused', 1],
       ['ended', 0],

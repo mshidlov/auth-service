@@ -243,7 +243,8 @@ export class AuthenticationService {
       id,
       refresh_token,
     );
-    if (!current) {
+    // The session is missing when a logout deleted it while the token was being read
+    if (!current?.session) {
       throw new UnauthorizedException('Invalid refresh token provided.');
     }
     const { user } = current.session;
