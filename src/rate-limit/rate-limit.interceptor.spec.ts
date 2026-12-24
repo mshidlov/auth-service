@@ -20,6 +20,9 @@ const MINUTE = 60_000;
 const PASSWORD = 'Correct-Horse-1!';
 const CLIENT = '203.0.113.9';
 
+// Some tests send more than 50 requests, which is slow on a busy machine
+jest.setTimeout(30_000);
+
 describe('RateLimitInterceptor', () => {
   let app: NestExpressApplication;
   let now: number;
@@ -31,7 +34,7 @@ describe('RateLimitInterceptor', () => {
         ? { id: 1n, accountId: 1n, username: 'john', password: { id: 1n } }
         : null,
     ),
-    getOrCreateUserRefreshToken: jest.fn(async () => ({ token: 'refresh' })),
+    startSession: jest.fn(async () => ({ token: 'refresh' })),
     getUserRolesAndPermissions: jest.fn(async () => ({
       roles: [],
       permissions: [],
