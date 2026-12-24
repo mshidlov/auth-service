@@ -26,7 +26,7 @@ describe('Google SSO', () => {
     getUserByProviderId: jest.fn(),
     getOrCreateUserRefreshToken: jest.fn(),
     getUserRolesAndPermissions: jest.fn(),
-    isEmailExist: jest.fn(),
+    isVerifiedEmailTaken: jest.fn(),
     createSsoUserAccount: jest.fn(),
   };
   // Stand-ins for the two requests the strategy sends to Google
@@ -249,7 +249,7 @@ describe('Google SSO', () => {
 
     it('creates an account for a verified email', async () => {
       repository.getUserByProviderId.mockResolvedValue(null);
-      repository.isEmailExist.mockResolvedValue(false);
+      repository.isVerifiedEmailTaken.mockResolvedValue(false);
       repository.createSsoUserAccount.mockResolvedValue({
         user: { ...ssoUser, account: { name: '' } },
         userRole: { role: { name: 'Account Owner' } },

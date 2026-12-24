@@ -44,7 +44,7 @@ describe('security event logging', () => {
     deleteRefreshToken: jest.fn(),
     getUserByProviderId: jest.fn(),
     createSsoUserAccount: jest.fn(),
-    isEmailExist: jest.fn(),
+    isVerifiedEmailTaken: jest.fn(),
   };
   const isPasswordCorrect = jest.fn();
   let profile: object | null;

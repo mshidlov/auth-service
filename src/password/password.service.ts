@@ -2,18 +2,38 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
+  ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
-import { JwtPayload, TokenService } from '../auth/token.service';
+import { JwtPayloadDto } from '../auth/entities';
+import { Jwt, JwtPayload, TokenService } from '../auth/token.service';
 import { TokenPurpose } from '../auth/token-purpose';
-import { PasswordRepository } from './password.repository';
+import { PasswordRepository, type ResetEmail } from './password.repository';
 import { PasswordConfig } from './password.config';
 import { AuthUtils } from '../auth/auth.util';
-import { UpdatePasswordDto } from './entities/update-password.dto';
+import { UpdatePasswordDto } from './entities';
+import { PasswordChangedException } from './exceptions';
 import type { password } from '../generated/prisma/client';
+import { describeError } from '../logging/describe-error';
+import { setRequestUser } from '../logging/request-context';
 import { MailingService } from '../notifications/mailing.service';
+
+const RESET_TOKEN_TTL = '1h';
+
+/**
+ * Names the password that the token replaces. Every change creates a new
+ * password row, so a token works once and only until the password changes.
+ */
+interface ResetClaims {
+  emailId: number;
+  passwordId: number | null;
+}
 
 @Injectable()
 export class PasswordService {
+  private readonly logger = new Logger(PasswordService.name);
+
   constructor(
     private readonly passwordConfig: PasswordConfig,
     private readonly passwordRepository: PasswordRepository,
@@ -22,86 +42,136 @@ export class PasswordService {
     private readonly authUtils: AuthUtils,
   ) {}
 
-  async forgotPassword(
-    email: string,
-  ): Promise<{ userId: number; emailId: number }> {
-    const userEmail = await this.passwordRepository.getEmail(email);
-    const token = await this.tokenService.sign(
-      { id: Number(userEmail.user.id) },
-      TokenPurpose.PASSWORD_RESET,
-    );
-    const resetPasswordLink = `${this.passwordConfig.resetPasswordPageURL}?identity=${encodeURIComponent(token)}`;
-    await this.mailingService.sendResetPassword(
-      userEmail.email,
-      userEmail.user.username,
-      resetPasswordLink,
-    );
-    return {
-      userId: Number(userEmail.user.id),
-      emailId: Number(userEmail.id),
-    };
+  /**
+   * Neither the result nor the time it takes may tell whether the address is
+   * known, so the email is sent in the background.
+   */
+  async forgotPassword(email: string): Promise<void> {
+    const resetEmail = await this.passwordRepository.getResetEmail(email);
+    if (!resetEmail) {
+      this.logger.log('No verified email of an active user matches');
+      return;
+    }
+    setRequestUser(resetEmail.userId);
+    void this.sendResetLink(resetEmail);
   }
 
   async resetPassword(
     token: string,
     newPassword: string,
   ): Promise<{ userId: number }> {
-    const decodedToken = await this.tokenService.verify(
-      token,
-      TokenPurpose.PASSWORD_RESET,
-    );
-    const userId = (decodedToken.payload as JwtPayload).id;
-
-    const password = await this.passwordRepository.getPassword(userId);
-    const history = await this.passwordRepository.getPasswordHistory(userId);
-    if (await this.isPasswordReused([password, ...history], newPassword)) {
-      throw new ConflictException('Password already used');
+    const { emailId, passwordId } = await this.resetClaims(token);
+    const resetEmail = await this.passwordRepository.getResetEmailById(emailId);
+    if (!resetEmail || this.currentPasswordId(resetEmail) !== passwordId) {
+      throw new UnauthorizedException('Invalid token');
     }
-
-    const hashResult = await this.authUtils.hashPassword(newPassword);
-    const savedPassword = await this.passwordRepository.updatePassword(
-      userId,
-      hashResult.salt,
-      hashResult.hash,
-      hashResult.iterations,
-      hashResult.pepperVersion,
-      password,
-    );
-    return {
-      userId: Number(savedPassword.userId),
-    };
+    const userId = Number(resetEmail.userId);
+    setRequestUser(userId);
+    await this.replacePassword(userId, resetEmail.user.password, newPassword);
+    return { userId };
   }
 
-  async updatePassword(userId: number, updatePasswordDto: UpdatePasswordDto) {
-    const password = await this.passwordRepository.getPassword(userId);
+  /** Users can only change their own password; others can use the reset link. */
+  async updatePassword(
+    caller: JwtPayloadDto,
+    userId: number,
+    { oldPassword, newPassword }: UpdatePasswordDto,
+  ): Promise<void> {
+    const current =
+      caller.id === userId
+        ? await this.passwordRepository.getPassword(userId, caller.account)
+        : null;
     if (
-      !(await this.authUtils.isPasswordCorrect(
-        password,
-        updatePasswordDto.oldPassword,
-      ))
+      !current ||
+      !(await this.authUtils.isPasswordCorrect(current, oldPassword))
     ) {
       throw new ForbiddenException(`Cannot update password for user ${userId}`);
     }
+    await this.replacePassword(userId, current, newPassword);
+  }
+
+  private async sendResetLink(resetEmail: ResetEmail): Promise<void> {
+    const subject = `for email ${resetEmail.id} of user ${resetEmail.userId}`;
+    try {
+      const { resetPasswordPageUrl } = this.passwordConfig;
+      if (!resetPasswordPageUrl) {
+        throw new ServiceUnavailableException(
+          'PASSWORD_RESET_PAGE_URL is not set',
+        );
+      }
+      const claims: ResetClaims = {
+        emailId: Number(resetEmail.id),
+        passwordId: this.currentPasswordId(resetEmail),
+      };
+      const link = new URL(resetPasswordPageUrl);
+      link.searchParams.set(
+        'identity',
+        await this.tokenService.sign(claims, TokenPurpose.PASSWORD_RESET, {
+          expiresIn: RESET_TOKEN_TTL,
+        }),
+      );
+      await this.mailingService.sendResetPassword(
+        resetEmail.email,
+        resetEmail.user.username,
+        link.href,
+      );
+      this.logger.log(`Sent the reset link ${subject}`);
+    } catch (error) {
+      this.logger.error(
+        `Failed to send the reset link ${subject}`,
+        describeError(error),
+      );
+    }
+  }
+
+  private async resetClaims(token: string): Promise<ResetClaims> {
+    let decoded: Jwt;
+    try {
+      decoded = await this.tokenService.verify(
+        token,
+        TokenPurpose.PASSWORD_RESET,
+      );
+    } catch {
+      throw new UnauthorizedException('Invalid token');
+    }
+    const { emailId, passwordId } = decoded.payload as JwtPayload & ResetClaims;
+    if (typeof emailId !== 'number') {
+      throw new UnauthorizedException('Invalid token');
+    }
+    return { emailId, passwordId };
+  }
+
+  /** Null for a user who only signs in with Google. */
+  private currentPasswordId({ user }: ResetEmail): number | null {
+    return user.password ? Number(user.password.id) : null;
+  }
+
+  private async replacePassword(
+    userId: number,
+    current: password | null,
+    newPassword: string,
+  ): Promise<void> {
     const history = await this.passwordRepository.getPasswordHistory(userId);
-    if (
-      await this.isPasswordReused(
-        [password, ...history],
-        updatePasswordDto.newPassword,
-      )
-    ) {
+    if (await this.isPasswordReused([current, ...history], newPassword)) {
       throw new ConflictException('Password already used');
     }
-    const hashResult = await this.authUtils.hashPassword(
-      updatePasswordDto.newPassword,
-    );
-    return await this.passwordRepository.updatePassword(
-      userId,
-      hashResult.salt,
-      hashResult.hash,
-      hashResult.iterations,
-      hashResult.pepperVersion,
-      password,
-    );
+    const { salt, hash, iterations, pepperVersion } =
+      await this.authUtils.hashPassword(newPassword);
+    try {
+      await this.passwordRepository.updatePassword(
+        userId,
+        salt,
+        hash,
+        iterations,
+        pepperVersion,
+        current,
+      );
+    } catch (error) {
+      if (error instanceof PasswordChangedException) {
+        throw new ConflictException('Password was changed in the meantime');
+      }
+      throw error;
+    }
   }
 
   private async isPasswordReused(

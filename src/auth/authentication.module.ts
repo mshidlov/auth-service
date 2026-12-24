@@ -24,5 +24,6 @@ import { createAuthOptions } from './auth-options.factory';
     AuthenticationRepository,
     AuthenticationService,
   ],
+  exports: [AuthUtils, TokenService],
 })
 export class AuthenticationModule {}

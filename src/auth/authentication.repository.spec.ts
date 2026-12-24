@@ -37,6 +37,7 @@ describe('AuthenticationRepository', () => {
               ),
             ),
         },
+        user_email: { deleteMany: () => Promise.resolve({ count: 0 }) },
         user_role: { create: createUserRole },
       };
       const service = new AuthenticationService(
@@ -49,7 +50,7 @@ describe('AuthenticationRepository', () => {
             findUnique: () => Promise.resolve(null),
             findFirst: () => Promise.resolve(null),
           },
-          user_email: { findUnique: () => Promise.resolve(null) },
+          user_email: { findFirst: () => Promise.resolve(null) },
           $transaction: (run: (prisma: unknown) => unknown) => run(transaction),
         } as unknown as PrismaService),
       );

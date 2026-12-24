@@ -48,13 +48,7 @@ const syntax = (...options) => ({
 });
 
 // ---- no-restricted-imports ------------------------------------------------
-const anywhere = [
-  { regex: '^src/', message: 'Use a relative path.' },
-  {
-    regex: 'data-access/user\\.repository$',
-    message: 'This is an unused duplicate of AuthenticationRepository.',
-  },
-];
+const anywhere = [{ regex: '^src/', message: 'Use a relative path.' }];
 const prismaService = {
   regex: '(^|/)data-access(/|$)',
   importNames: ['PrismaService'],

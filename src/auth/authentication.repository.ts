@@ -372,6 +372,10 @@ export class AuthenticationRepository {
     userRole: user_role & { role: role };
   }> {
     return this.prismaService.$transaction(async (prisma) => {
+      // The provider has verified that this user owns the address
+      await prisma.user_email.deleteMany({
+        where: { email, isVerified: false },
+      });
       const user = await prisma.user.create({
         data: {
           username: username,
@@ -421,13 +425,15 @@ export class AuthenticationRepository {
     });
   }
 
-  async isEmailExist(email: string): Promise<boolean> {
-    return !!(await this.prismaService.user_email.findUnique({
+  /** An unverified address does not count: anybody can add one they do not own. */
+  async isVerifiedEmailTaken(email: string): Promise<boolean> {
+    return !!(await this.prismaService.user_email.findFirst({
       select: {
         id: true,
       },
       where: {
         email,
+        isVerified: true,
       },
     }));
   }

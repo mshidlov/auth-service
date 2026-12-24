@@ -52,15 +52,18 @@ There is no `ConfigModule.forRoot()` and no dotenv: the app does **not** load `.
 | `TRUST_PROXY` | `main.ts` (`src/trust-proxy.ts`, applied in `src/install-middleware.ts`) | Number of proxies in front of the service (1-10), or a comma-separated list of their addresses/subnets. Needed behind a proxy for the client address in the logs to be right; the service must then be reachable only through that proxy. Unset trusts nothing; `true`, subnets wider than `/8` (IPv4) or `/7` (IPv6) and other invalid values fail the boot. A proxy that writes `address:port` into `X-Forwarded-For` makes the logs show `ip=unknown`. |
 | `PASSWORD_PEPPER` | `AuthenticationConf`, `AuthenticationModule` | Optional secret mixed into password hashes. Once set it must never change or be removed: passwords hashed with it could no longer be checked. |
 | `GLOBAL_PREFIX` | `main.ts` | Optional prefix for all routes. Swagger UI is served at `/api`. |
-| `EMAIL_USER`, `EMAIL_PASS`, `VERIFICATION_HOST`, `MAX_ASSOCIATED_EMAILS`, `PASSWORD_RESET_PAGE_URL`, `SENDGRID_*` | `src/email`, `src/password`, `src/notifications` | Only matter once those features are wired in (see below). |
+| `EMAIL_USER`, `EMAIL_PASS` | `MailingConfig` | Gmail account that sends the emails. Unset logs a warning at boot, and no email is sent. |
+| `VERIFICATION_HOST` | `EmailConfig` | Public http(s) URL of this service including `GLOBAL_PREFIX`; verification links start with it. Unset means no verification email; an invalid URL fails the boot. |
+| `MAX_ASSOCIATED_EMAILS` | `EmailConfig` | Emails per user, default 5. |
+| `PASSWORD_RESET_PAGE_URL` | `PasswordConfig` | Page of the frontend that receives the reset token as the `identity` query parameter and sends it to `POST /user/password/reset`. Unset means no reset email; an invalid URL fails the boot. |
 
 ## Architecture
 
 ### What is actually wired
 
-`AppModule` imports `GlobalConfigurationsModule` (global; exports `AuthenticationConf`), `DataAccessModule` (global; exports `PrismaService`), `AuthenticationModule`, and `UserModule`, and registers `JwtStrategy`, `GoogleStrategy`, and `JwtGuard`.
+`AppModule` imports `GlobalConfigurationsModule` (global; exports `AuthenticationConf`), `DataAccessModule` (global; exports `PrismaService`), `AuthenticationModule` (exports `TokenService` and `AuthUtils`), `UserModule`, `EmailModule` and `PasswordModule` (both import `NotificationsModule` for `MailingService`), and registers `JwtStrategy`, `GoogleStrategy`, and `JwtGuard`.
 
-`src/email`, `src/password`, and `src/notifications` contain controllers/services/repositories but have **no module and are not imported anywhere** — they compile, but their routes are not served (the Postman collection in `postman/` lists them anyway). `src/data-access/user.repository.ts` is an unused older duplicate of `src/auth/authentication.repository.ts`. `src/gaurds/` and `src/test.js` are empty.
+`src/gaurds/` and `src/test.js` are empty.
 
 ### Feature layout
 
@@ -86,7 +89,14 @@ Each feature directory follows `*.controller.ts` → `*.service.ts` → `*.repos
 
 - User routes are scoped to the caller's account: `UserRepository` filters on the JWT's `account`, so a user in another account answers 404. `GET /user/:id` needs no permission; `PUT` and `DELETE` require `user` `U` / `D`.
 - `DELETE /user/:userId` is routed but answers 501 (not implemented). Name route parameters with word characters only (`:userId`, not `:user-id`): Express ends the name at the hyphen, so the route never matches.
-- The unwired email and password controllers use `@RequirePermissions` but have no account check yet; add one before registering them.
+- Email routes are scoped to the caller's account too. Adding an email and `PUT /user/:userId/password` work for the caller's own user only (403 otherwise): a verified address can reset the password, so adding one to another user would hand that user over.
+
+### Email verification and password reset
+
+- **Verification**: the link in the email (24 hours) opens `GET /user/:userId/email/:emailId/verify/:token`, a page that changes nothing; its button sends the `POST` that verifies. This keeps link scanners from verifying an address and state changes out of `GET`.
+- **Unverified addresses prove nothing**, because anybody can add one: they get no reset link, and a Google signup removes an unverified row with its address.
+- **Forgotten password**: `POST /user/password/forgot` always answers 200 and sends the email in the background, so neither the answer nor its timing tells whether the address is known.
+- **Reset token** (1 hour): names the `user_email` row and the `password` row it replaces (`null` for a Google-only user). Every change creates a new `password` row, so the token works once; keep it that way. A password change deletes the refresh token.
 
 ### Data model (`prisma/schema.prisma`)
 

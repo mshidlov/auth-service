@@ -290,7 +290,7 @@ export class AuthenticationService {
   }
 
   private async ensureEmailIsUnique(email: string) {
-    if (await this.authenticationRepository.isEmailExist(email)) {
+    if (await this.authenticationRepository.isVerifiedEmailTaken(email)) {
       throw new UnauthorizedException('Email is already taken.');
     }
   }

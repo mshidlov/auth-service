@@ -1,64 +1,79 @@
-import { Body, Controller, Logger, Post, Put, UseGuards } from '@nestjs/common';
-import { ForgotPasswordDto } from './entities/forgot-password.dto';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Logger,
+  Post,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
 import { PasswordService } from './password.service';
 import { ApiResponse } from '@nestjs/swagger';
-import { ResetPasswordDto } from './entities/reset-password.dto';
+import {
+  ForgotPasswordDto,
+  ResetPasswordDto,
+  UpdatePasswordDto,
+} from './entities';
 import { IntParam } from '../decorators';
-import { UpdatePasswordDto } from './entities/update-password.dto';
 import { JwtGuard } from '../auth/guards';
-import { JwtPayload, RequirePermissions } from '../auth/decorators';
+import { JwtPayload, Public, RequirePermissions } from '../auth/decorators';
 import { JwtPayloadDto, PrivilegeEnum } from '../auth/entities';
+import { describeError } from '../logging/describe-error';
 
+@UseGuards(JwtGuard)
 @Controller('user')
 export class PasswordController {
   private readonly logger = new Logger(PasswordController.name);
+
   constructor(private readonly passwordService: PasswordService) {}
 
+  // Public: whoever forgot their password cannot sign in.
+  @Public()
   @ApiResponse({
-    status: 200,
-    description: `This API will always return 200 OK to prevent email scraping.
-It will send an email to the user with a link to reset the password.
-The email will contain a token that will be used to reset the password.
-The token will be valid for a certain amount of time.`,
+    status: HttpStatus.OK,
+    description: `Answers 200 whether or not the address is known, to prevent email scraping.
+A verified address of an active user gets an email with a link to reset the password.
+The token in the link works once, for one hour.`,
   })
   @Post('password/forgot')
-  async forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto) {
+  @HttpCode(HttpStatus.OK)
+  async forgotPassword(
+    @Body() forgotPasswordDto: ForgotPasswordDto,
+  ): Promise<void> {
     try {
-      this.logger.log(`User requested to reset password`);
-      const results = await this.passwordService.forgotPassword(
-        forgotPasswordDto.email,
-      );
-      this.logger.log(
-        `Reset password email sent to email ${results.emailId} for user ${results.userId}`,
-      );
+      this.logger.log('Password reset link requested');
+      await this.passwordService.forgotPassword(forgotPasswordDto.email);
+      this.logger.log('Password reset request accepted');
     } catch (error) {
       this.logger.error(
-        `Failed to reset password for email ${forgotPasswordDto.email} with error: ${error.message}`,
+        'Failed to request a password reset link',
+        describeError(error),
       );
       throw error;
     }
   }
 
+  // Public: the token from the email is the proof.
+  @Public()
   @Post('password/reset')
+  @HttpCode(HttpStatus.OK)
   async resetPassword(
     @Body() resetPasswordDto: ResetPasswordDto,
   ): Promise<void> {
     try {
-      this.logger.log(`User requested to reset password`);
-      const results = await this.passwordService.resetPassword(
+      this.logger.log('Password reset attempt');
+      const { userId } = await this.passwordService.resetPassword(
         resetPasswordDto.token,
         resetPasswordDto.newPassword,
       );
-      this.logger.log(`Password reset for user ${results.userId}`);
+      this.logger.log(`Password reset for user ${userId}`);
     } catch (error) {
-      this.logger.error(
-        `Failed to reset password with error: ${error.message}`,
-      );
+      this.logger.error('Failed to reset password', describeError(error));
       throw error;
     }
   }
 
-  @UseGuards(JwtGuard)
   @RequirePermissions({ resource: 'user', privilege: PrivilegeEnum.UPDATE })
   @Put(':userId/password')
   async updatePassword(
@@ -70,13 +85,18 @@ The token will be valid for a certain amount of time.`,
       this.logger.log(
         `User ${jwtPayload.id} is updating password for user ${userId}`,
       );
-      await this.passwordService.updatePassword(userId, updatePasswordDto);
+      await this.passwordService.updatePassword(
+        jwtPayload,
+        userId,
+        updatePasswordDto,
+      );
       this.logger.log(
         `Password updated for user ${userId} by user ${jwtPayload.id}`,
       );
     } catch (error) {
       this.logger.error(
-        `Failed to update password for user ${userId} by user ${jwtPayload.id} with error: ${error.message}`,
+        `Failed to update password for user ${userId} by user ${jwtPayload.id}`,
+        describeError(error),
       );
       throw error;
     }

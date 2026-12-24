@@ -8,6 +8,8 @@ import * as process from 'node:process';
 import { AuthenticationModule } from './auth/authentication.module';
 import { GoogleStrategy, JwtStrategy } from './auth/strategies';
 import { JwtGuard } from './auth/guards';
+import { EmailModule } from './email/email.module';
+import { PasswordModule } from './password/password.module';
 import { DataAccessModule } from './data-access/data-access.module';
 import { GlobalConfigurationsModule } from './global-configurations.module';
 @Module({
@@ -24,6 +26,8 @@ import { GlobalConfigurationsModule } from './global-configurations.module';
     }),
     AuthenticationModule,
     UserModule,
+    EmailModule,
+    PasswordModule,
   ],
   providers: [JwtStrategy, GoogleStrategy, Reflector, JwtGuard],
 })

@@ -67,7 +67,7 @@ export class EmailTemplateService {
                     <p>Thank you for registering on our platform. Please click the button below to validate your email address:</p>
                     <a href="{{validationLink}}" class="button">Validate Email</a>
                     <p>If you did not create an account, no further action is required.</p>
-                    <p>Best regards,<br>Your Company Name</p>
+                    <p>Best regards</p>
                 </div>
             </body>
             </html>
@@ -124,7 +124,7 @@ export class EmailTemplateService {
         <p>We received a request to reset the password for your account. Please click the button below to create a new password:</p>
         <a href="{{resetPasswordLink}}" class="button">Reset Password</a>
         <p>If you did not request this change, please contact our support team immediately. No further action is required if you did not make this request.</p>
-        <p>Best regards,<br>Your Company Name</p>
+        <p>Best regards</p>
     </div>
 </body>
 </html>

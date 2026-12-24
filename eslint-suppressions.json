@@ -308,26 +308,6 @@
       "count": 1
     }
   },
-  "src/data-access/user.repository.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    },
-    "local/has-spec": {
-      "count": 1
-    },
-    "local/user-soft-delete": {
-      "count": 4
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "src/decorators/int-param.decorator.spec.ts": {
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
@@ -342,159 +322,13 @@
       "count": 5
     }
   },
-  "src/email/email.config.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 1
-    }
-  },
-  "src/email/email.controller.ts": {
-    "@typescript-eslint/explicit-function-return-type": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 5
-    },
-    "local/account-scope": {
-      "count": 4
-    },
-    "local/guarded-routes": {
-      "count": 1
-    },
-    "local/has-spec": {
-      "count": 1
-    },
-    "local/import-via-index": {
-      "count": 1
-    },
-    "local/wired-to-app": {
-      "count": 1
-    }
-  },
-  "src/email/email.repository.ts": {
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "local/has-spec": {
-      "count": 1
-    },
-    "local/id-conversion": {
-      "count": 2
-    },
-    "local/transaction-client": {
-      "count": 1
-    }
-  },
-  "src/email/email.service.ts": {
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    },
-    "local/has-spec": {
-      "count": 1
-    },
-    "local/import-via-index": {
-      "count": 1
-    },
-    "local/no-duplicate-mapper": {
-      "count": 3
-    },
-    "local/no-sensitive-log": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 1
-    }
-  },
-  "src/email/entities/create-email-address.dto.ts": {
-    "local/entity-exported": {
-      "count": 1
-    }
-  },
   "src/logging/single-line.logger.spec.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
   },
   "src/notifications/email-template.service.ts": {
-    "local/has-spec": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/notifications/mailing.service.ts": {
-    "local/has-spec": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "src/password/entities/forgot-password.dto.ts": {
-    "local/entity-exported": {
-      "count": 1
-    }
-  },
-  "src/password/entities/reset-password.dto.ts": {
-    "local/entity-exported": {
-      "count": 1
-    }
-  },
-  "src/password/entities/update-password.dto.ts": {
-    "local/entity-exported": {
-      "count": 1
-    }
-  },
-  "src/password/password.config.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 1
-    }
-  },
-  "src/password/password.controller.ts": {
-    "@typescript-eslint/explicit-function-return-type": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
-    },
-    "local/account-scope": {
-      "count": 1
-    },
-    "local/dto-contract": {
-      "count": 2
-    },
-    "local/guarded-routes": {
-      "count": 2
-    },
-    "local/has-spec": {
-      "count": 1
-    },
-    "local/no-sensitive-log": {
-      "count": 1
-    },
-    "local/wired-to-app": {
-      "count": 1
-    }
-  },
-  "src/password/password.repository.ts": {
-    "local/id-conversion": {
-      "count": 4
-    }
-  },
-  "src/password/password.service.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "local/no-prisma-row": {
       "count": 1
     }
   },
