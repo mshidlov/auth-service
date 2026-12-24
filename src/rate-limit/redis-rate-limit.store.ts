@@ -61,7 +61,8 @@ export class RedisRateLimitStore implements RateLimitStore {
         this.reconnect();
       }
     });
-    this.client.on('ready', () => {
+    // Not when it is ready: a server too slow to be used gets that far as well
+    this.client.on('ping-interval', () => {
       if (this.failureLoggedAt !== undefined) {
         this.failureLoggedAt = undefined;
         this.logger.log('Connected to Redis again');
@@ -108,10 +109,11 @@ export class RedisRateLimitStore implements RateLimitStore {
     try {
       return await command();
     } catch (error) {
-      // After a failover the connection can still lead to the old primary
+      // After a failover the connection can still lead to the old primary.
+      // Redis 6 puts text of its own before the error of a command in a script.
       if (
         error instanceof Error &&
-        error.message.startsWith('READONLY') &&
+        error.message.includes('READONLY') &&
         this.client.isReady
       ) {
         this.reconnect();

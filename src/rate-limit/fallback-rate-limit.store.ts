@@ -37,6 +37,10 @@ export class FallbackRateLimitStore
       this.shared.hit(limit, key),
     );
     if (counted) {
+      // For a blocked key, a Redis that is full or read-only answers as well
+      if (counted.window !== undefined) {
+        this.reportRecovery();
+      }
       return counted;
     }
     const { retryAfterMs, window } = await this.local.hit(limit, key);
@@ -60,6 +64,17 @@ export class FallbackRateLimitStore
     this.shared.close();
   }
 
+  /** Waits a few seconds for another failure, so that a Redis that fails now and then does not flood the log. */
+  private reportRecovery(): void {
+    if (
+      this.failureLoggedAt !== undefined &&
+      performance.now() >= this.retryAt + RETRY_AFTER_MS
+    ) {
+      this.failureLoggedAt = undefined;
+      this.logger.log('Rate limits are shared between instances again');
+    }
+  }
+
   /** Undefined if the shared store failed, or did so a moment ago. */
   private async trySharedStore<T>(
     action: () => Promise<T>,
@@ -68,16 +83,7 @@ export class FallbackRateLimitStore
       return undefined;
     }
     try {
-      const result = await action();
-      // Another call can have failed while this one was on its way
-      if (
-        this.failureLoggedAt !== undefined &&
-        performance.now() >= this.retryAt
-      ) {
-        this.failureLoggedAt = undefined;
-        this.logger.log('Rate limits are shared between instances again');
-      }
-      return result;
+      return await action();
     } catch (error) {
       const now = performance.now();
       this.retryAt = now + RETRY_AFTER_MS;

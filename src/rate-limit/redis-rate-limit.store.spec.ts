@@ -22,6 +22,7 @@ describe('RedisRateLimitStore connection', () => {
   let log: jest.SpyInstance;
   /** The answer to a command on the nth connection; undefined for silence. */
   let answer: (command: string, connection: number) => string | undefined;
+  let answerAfterMs: number;
 
   const reply = (command: string) => {
     switch (command) {
@@ -37,6 +38,7 @@ describe('RedisRateLimitStore connection', () => {
   beforeEach(async () => {
     sockets = [];
     answer = reply;
+    answerAfterMs = 0;
     error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
     log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
     server = createServer((socket) => {
@@ -49,7 +51,7 @@ describe('RedisRateLimitStore connection', () => {
           .matchAll(/\*\d+\r\n\$\d+\r\n(\w+)\r\n/g)) {
           const text = answer(command, connection);
           if (text !== undefined) {
-            socket.write(text);
+            setTimeout(() => socket.write(text), answerAfterMs);
           }
         }
       });
@@ -72,7 +74,7 @@ describe('RedisRateLimitStore connection', () => {
 
   const hit = () => store.hit(LIMIT, 'a');
   const waitFor = async (condition: () => Promise<boolean>) => {
-    const deadline = performance.now() + 4500;
+    const deadline = performance.now() + 10_000;
     while (!(await condition()) && performance.now() < deadline) {
       await delay(50);
     }
@@ -95,20 +97,61 @@ describe('RedisRateLimitStore connection', () => {
     await waitFor(works);
     expect(sockets).toHaveLength(2);
     expect(error).toHaveBeenCalledTimes(1);
+    await waitFor(async () => log.mock.calls.length > 0);
     expect(log).toHaveBeenCalledWith('Connected to Redis again');
   });
 
-  it('leaves a connection that became read-only', async () => {
-    answer = (command, connection) =>
-      command === 'EVAL' && connection === 1
-        ? "-READONLY You can't write against a read only replica.\r\n"
-        : reply(command);
+  it.each([
+    ['7', "-READONLY You can't write against a read only replica.\r\n"],
+    [
+      '6',
+      "-ERR Error running script (call to f_0a1b): @user_script:9: @user_script: 9: -READONLY You can't write against a read only replica.\r\n",
+    ],
+  ])(
+    'leaves a connection that became read-only on Redis %s, once',
+    async (_version, readOnly) => {
+      answer = (command, connection) =>
+        command === 'EVAL' && connection === 1 ? readOnly : reply(command);
+      await store.connect();
+
+      const hits = await Promise.allSettled([hit(), hit(), hit()]);
+      expect(hits.map(({ status }) => status)).toEqual(
+        Array(3).fill('rejected'),
+      );
+
+      await waitFor(works);
+      expect(sockets).toHaveLength(2);
+    },
+  );
+
+  it('does not call a server that is too slow connected', async () => {
+    answerAfterMs = 700;
     await store.connect();
 
-    await expect(hit()).rejects.toThrow('READONLY');
+    // Each connection gets ready, and is given up when a ping takes too long
+    await waitFor(async () => sockets.length >= 3);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(log).not.toHaveBeenCalled();
+  });
 
-    await waitFor(works);
-    expect(sockets).toHaveLength(2);
+  it('repeats the error every 5 minutes', async () => {
+    let skipped = 0;
+    const start = performance.now();
+    const startDate = Date.now();
+    jest
+      .spyOn(performance, 'now')
+      .mockImplementation(() => start + Date.now() - startDate + skipped);
+    await store.connect();
+    answer = () => undefined;
+    server.close();
+    sockets.forEach((socket) => socket.destroy());
+    await waitFor(async () => error.mock.calls.length > 0);
+    await delay(500);
+    expect(error).toHaveBeenCalledTimes(1);
+
+    skipped = 300_000;
+    await delay(3000);
+    expect(error).toHaveBeenCalledTimes(2);
   });
 
   it('tries again when the server accepts a connection and stays silent', async () => {

@@ -1,7 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { FallbackRateLimitStore } from './fallback-rate-limit.store';
 import { createRateLimitStore } from './rate-limit-store.factory';
-import { MemoryRateLimitStore, RateLimit } from './rate-limit.store';
+import {
+  MemoryRateLimitStore,
+  RateLimit,
+  RateLimitHit,
+} from './rate-limit.store';
 
 const LIMIT: RateLimit = { name: 'test', max: 2, windowMs: 60_000 };
 
@@ -77,6 +81,28 @@ describe('FallbackRateLimitStore', () => {
     now = 10_000;
     expect(await isBlocked(store)).toBe(false);
     expect(shared.size(LIMIT)).toBe(1);
+    // It could fail again at once
+    expect(log).not.toHaveBeenCalled();
+
+    now = 15_000;
+    await isBlocked(store);
+    await isBlocked(store);
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not take an answer for a blocked key as a recovery', async () => {
+    const store = connect();
+    await isBlocked(store);
+    await isBlocked(store);
+    down = true;
+    await store.hit(LIMIT, 'b');
+    down = false;
+    now = 20_000;
+
+    expect(await isBlocked(store)).toBe(true);
+    expect(log).not.toHaveBeenCalled();
+
+    await store.hit(LIMIT, 'b');
     expect(log).toHaveBeenCalledTimes(1);
   });
 
@@ -122,9 +148,14 @@ describe('FallbackRateLimitStore', () => {
 
   it('does not report a recovery for a call that began before the failure', async () => {
     const store = connect();
+    let answer: (hit: RateLimitHit) => void;
+    jest
+      .spyOn(shared, 'hit')
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     const slow = store.hit(LIMIT, 'a');
     down = true;
-    await Promise.all([store.hit(LIMIT, 'b'), slow]);
+    await store.hit(LIMIT, 'b');
+    answer({ retryAfterMs: 0, window: 'window' });
     await slow;
 
     expect(error).toHaveBeenCalledTimes(1);
