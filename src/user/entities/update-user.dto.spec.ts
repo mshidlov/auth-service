@@ -38,9 +38,9 @@ describe('UpdateUserDto', () => {
     },
   );
 
-  // MaxLength counts each pair as one character, the column counts two
+  // 192 characters for the column; MaxLength counts each pair as one
   it('rejects a name whose variation selectors take it over the limit', async () => {
-    const tooLong = 'a\uFE0F'.repeat(VARCHAR_MAX_LENGTH / 2 + 1);
+    const tooLong = 'a\uFE0F'.repeat(96);
 
     expect(await messages({ ...names, firstName: tooLong })).toEqual([
       'firstName must be shorter than or equal to 191 characters',

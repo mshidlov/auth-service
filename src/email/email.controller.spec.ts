@@ -32,7 +32,8 @@ describe('EmailController', () => {
 
   const path = '/user/1/email/5/verify/the-token';
   // With no-referrer, the default for other responses, a browser sends the
-  // form with "Origin: null", which the CSRF check refuses from a signed-in user
+  // form with "Origin: null". The CSRF check refuses that from a signed-in
+  // user, unless the browser also sends Sec-Fetch-Site (older ones do not)
   const pageHeaders = {
     'cache-control': 'no-store',
     'content-security-policy':
