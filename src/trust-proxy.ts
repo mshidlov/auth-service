@@ -1,4 +1,6 @@
 import { isIP } from 'node:net';
+import { Logger } from '@nestjs/common';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
 const MAX_HOPS = 10;
 
@@ -53,4 +55,25 @@ export function parseTrustProxy(
   throw new Error(
     `TRUST_PROXY "${value}" is not valid, expected a number of proxies (1-${MAX_HOPS}) or a comma-separated list of IP addresses and subnets (at least /${PREFIX_LIMITS[4][0]} for IPv4, /${PREFIX_LIMITS[6][0]} for IPv6)`,
   );
+}
+
+/**
+ * Logs one warning when a request seems to have come through a proxy while none
+ * is trusted: all clients then share the proxy's address and its rate limits.
+ */
+export function warnAboutUntrustedProxy(
+  trustProxy: ReturnType<typeof parseTrustProxy>,
+): RequestHandler {
+  const logger = new Logger('TrustProxy');
+  let done = trustProxy !== false;
+
+  return (request: Request, _response: Response, next: NextFunction) => {
+    if (!done && request.headers['x-forwarded-for'] !== undefined) {
+      done = true;
+      logger.warn(
+        'A request carries X-Forwarded-For, but TRUST_PROXY is not set. Behind a proxy, all clients count as one address and are rate limited together.',
+      );
+    }
+    next();
+  };
 }

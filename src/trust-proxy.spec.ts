@@ -1,8 +1,9 @@
-import { Controller, Get, Ip, Module } from '@nestjs/common';
+import { Controller, Get, Ip, Logger, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
-import { parseTrustProxy } from './trust-proxy';
+import type { Request } from 'express';
+import { parseTrustProxy, warnAboutUntrustedProxy } from './trust-proxy';
 
 @Controller()
 class IpController {
@@ -86,5 +87,41 @@ describe('parseTrustProxy', () => {
 
       expect(res.text).toBe(expected);
     });
+  });
+});
+
+describe('warnAboutUntrustedProxy', () => {
+  let warn: jest.SpyInstance;
+
+  beforeEach(() => {
+    warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  const send = (
+    middleware: ReturnType<typeof warnAboutUntrustedProxy>,
+    headers: Record<string, string>,
+  ) => {
+    const next = jest.fn();
+    void middleware({ headers } as unknown as Request, null, next);
+    expect(next).toHaveBeenCalledWith();
+  };
+
+  it('warns once, at the first request with X-Forwarded-For', () => {
+    const middleware = warnAboutUntrustedProxy(false);
+
+    send(middleware, {});
+    expect(warn).not.toHaveBeenCalled();
+    send(middleware, { 'x-forwarded-for': '203.0.113.9' });
+    send(middleware, { 'x-forwarded-for': '203.0.113.9' });
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('TRUST_PROXY'));
+  });
+
+  it('is silent when a proxy is trusted', () => {
+    send(warnAboutUntrustedProxy(1), { 'x-forwarded-for': '203.0.113.9' });
+
+    expect(warn).not.toHaveBeenCalled();
   });
 });

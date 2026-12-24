@@ -84,8 +84,18 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       DATABASE_URL: mysql://root:ci-only-placeholder@127.0.0.1:3306/auth_e2e
+      E2E_REDIS_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/setup-node@v4
         with:

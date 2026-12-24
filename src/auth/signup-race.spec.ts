@@ -1,5 +1,6 @@
 import { inspect } from 'node:util';
 import { INestApplication, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -11,6 +12,11 @@ import { AuthenticationController } from './authentication.controller';
 import { AuthenticationRepository } from './authentication.repository';
 import { AuthenticationService } from './authentication.service';
 import { TokenService } from './token.service';
+import { RateLimitConfig } from '../rate-limit/rate-limit.config';
+import {
+  MemoryRateLimitStore,
+  RATE_LIMIT_STORE,
+} from '../rate-limit/rate-limit.store';
 
 describe('signup when the insert violates a unique constraint', () => {
   const username = 'jane-the-user';
@@ -41,6 +47,12 @@ describe('signup when the insert violates a unique constraint', () => {
       controllers: [AuthenticationController],
       providers: [
         AuthenticationService,
+        ConfigService,
+        RateLimitConfig,
+        {
+          provide: RATE_LIMIT_STORE,
+          useFactory: () => new MemoryRateLimitStore(),
+        },
         AuthenticationRepository,
         {
           provide: PrismaService,

@@ -8,6 +8,9 @@ import { AuthenticationController } from './authentication.controller';
 import { AuthOptions } from './entities/auth-options.dto';
 import { AuthenticationConf } from './authentication.conf';
 import { createAuthOptions } from './auth-options.factory';
+import { createRateLimitStore } from '../rate-limit/rate-limit-store.factory';
+import { RateLimitConfig } from '../rate-limit/rate-limit.config';
+import { RATE_LIMIT_STORE } from '../rate-limit/rate-limit.store';
 
 @Module({
   controllers: [AuthenticationController],
@@ -17,6 +20,11 @@ import { createAuthOptions } from './auth-options.factory';
       useFactory: (conf: AuthenticationConf) =>
         createAuthOptions(conf.password_pepper),
       inject: [AuthenticationConf],
+    },
+    {
+      provide: RATE_LIMIT_STORE,
+      useFactory: createRateLimitStore,
+      inject: [RateLimitConfig],
     },
     PrismaService,
     TokenService,

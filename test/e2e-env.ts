@@ -13,6 +13,8 @@ const PLACEHOLDERS = {
   GOOGLE_REDIRECT_URL: 'http://localhost:8080/google/redirect',
   SSO_LOGIN_SUCCESS_REDIRECT_URL: 'http://localhost:3000/',
   SSO_ERROR_PAGE_URL: 'http://localhost:3000/error',
+  // Every test signs up users of its own, all from one address
+  RATE_LIMIT_SIGNUP_ADDRESS: '1000/3600',
   VERIFICATION_HOST: 'http://localhost:8080',
   PASSWORD_RESET_PAGE_URL: 'http://localhost:3000/reset-password',
 };

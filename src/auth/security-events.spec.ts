@@ -1,5 +1,6 @@
 import { Logger, UnauthorizedException } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
@@ -13,6 +14,11 @@ import { AuthUtils } from './auth.util';
 import { GoogleRedirectGuard } from './guards';
 import { TokenPurpose } from './token-purpose';
 import { TokenService } from './token.service';
+import { RateLimitConfig } from '../rate-limit/rate-limit.config';
+import {
+  MemoryRateLimitStore,
+  RATE_LIMIT_STORE,
+} from '../rate-limit/rate-limit.store';
 
 const CLIENT_IP = '203.0.113.9';
 const USERNAME = 'typed-username';
@@ -97,6 +103,12 @@ describe('security event logging', () => {
       controllers: [AuthenticationController],
       providers: [
         AuthenticationService,
+        ConfigService,
+        RateLimitConfig,
+        {
+          provide: RATE_LIMIT_STORE,
+          useFactory: () => new MemoryRateLimitStore(),
+        },
         TokenService,
         {
           provide: AuthUtils,
