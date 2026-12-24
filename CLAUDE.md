@@ -45,7 +45,7 @@ There is no `ConfigModule.forRoot()` and no dotenv: the app does **not** load `.
 | --- | --- | --- |
 | `DATABASE_URL` | `PrismaService` | Must look like `mysql://user:password@host:port/db`. `src/data-access/database-url.ts` turns it into `PrismaMariaDb` driver options. The password is passed raw (not percent-decoded) and may contain `:` and `@`, but not `/`, `?` or `#`. Query parameters use Prisma's names: `connection_limit`, `connect_timeout`, `pool_timeout`, `socket_timeout`, `socket`, and for TLS `sslaccept` (`strict` / `accept_invalid_certs`), `sslcert` (CA), `sslidentity` + `sslpassword` (PKCS#12); relative certificate paths resolve against `./prisma`. Any other parameter fails the boot instead of being ignored. Boot crashes if unset, and `onModuleInit` runs `SELECT 1` so an unreachable database also fails the boot. With `NODE_ENV=production` the boot also fails unless the URL has `sslaccept=strict`, a non-empty `socket`, or a loopback host (`src/data-access/database-tls.ts`). With `strict`, a server certificate that is not from a public CA (such as MariaDB's self-signed default) needs `sslcert`. |
 | `DATABASE_ALLOW_INSECURE` | `PrismaService` | Only the exact value `true` counts: lets production connect without verified TLS, with a warning at boot. For databases on a trusted private network. |
-| `JWT_SECRET`, `JWT_EXPIRES_IN` | `AuthenticationConf`, `TokenService`, `JwtStrategy` | Boot fails if `JWT_SECRET` is unset or shorter than 32 bytes. |
+| `JWT_SECRET`, `JWT_EXPIRES_IN` | `AuthenticationConf`, `TokenService`, `JwtStrategy` | Boot fails if `JWT_SECRET` is unset or shorter than 32 bytes. `JWT_EXPIRES_IN` is the access token lifetime as a time span with a unit (`15m`, `1h`); a number without a unit is read as milliseconds, with a warning. It is also the default for email verification and password reset tokens (not wired in yet). Boot fails if it is unset, not a valid time span or under 1 second. Above 1 hour the boot only logs a warning: services that verify tokens themselves accept a revoked token until it expires. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL` | `GoogleStrategy` | Required at boot even if Google login is unused. `GOOGLE_REDIRECT_URL` must be on the same host as the `/google/login` link users open, because the OAuth state cookie is host-only. |
 | `SSO_LOGIN_SUCCESS_REDIRECT_URL`, `SSO_ERROR_PAGE_URL` | Google redirect handler | |
 | `CORS_ORIGIN` | `main.ts` (`src/cors-options.ts`) | Comma-separated list of exact origins (`scheme://host[:port]`); an invalid entry fails the boot. Only listed origins get `Access-Control-Allow-Credentials` and may change state with the token cookies (see CSRF below); that works for same-site origins only, because `SameSite=Lax` keeps the cookies from other sites and `capacitor://` apps, which must send tokens in headers. Unset or `*` allows any origin without credentials, and fails the boot when `NODE_ENV=production` (which the Docker image sets). |
@@ -53,15 +53,18 @@ There is no `ConfigModule.forRoot()` and no dotenv: the app does **not** load `.
 | `RATE_LIMIT_LOGIN_ADDRESS` (`20/60`), `RATE_LIMIT_LOGIN_USERNAME_ADDRESS` (`5/900`), `RATE_LIMIT_LOGIN_USERNAME` (`50/900`), `RATE_LIMIT_SIGNUP_ADDRESS` (`10/3600`), `RATE_LIMIT_REFRESH_ADDRESS` (`30/60`) | `RateLimitConfig` | Optional, `<count>/<seconds>` with the defaults in parentheses; see Rate limiting below. An invalid value fails the boot, and there is no value that turns a limit off. |
 | `PASSWORD_PEPPER` | `AuthenticationConf`, `AuthenticationModule` | Optional secret mixed into password hashes. Once set it must never change or be removed: passwords hashed with it could no longer be checked. |
 | `GLOBAL_PREFIX` | `main.ts` | Optional prefix for all routes. Swagger UI is served at `/api`. |
-| `EMAIL_USER`, `EMAIL_PASS`, `VERIFICATION_HOST`, `MAX_ASSOCIATED_EMAILS`, `PASSWORD_RESET_PAGE_URL`, `SENDGRID_*` | `src/email`, `src/password`, `src/notifications` | Only matter once those features are wired in (see below). |
+| `EMAIL_USER`, `EMAIL_PASS` | `MailingConfig` | Gmail account that sends the emails. Unset logs a warning at boot, and no email is sent. |
+| `VERIFICATION_HOST` | `EmailConfig` | Public http(s) URL of this service including `GLOBAL_PREFIX`; verification links start with it. Unset means no verification email; an invalid URL fails the boot. |
+| `MAX_ASSOCIATED_EMAILS` | `EmailConfig` | Emails per user, default 5. |
+| `PASSWORD_RESET_PAGE_URL` | `PasswordConfig` | Page of the frontend that receives the reset token as the `identity` query parameter and sends it to `POST /user/password/reset`. Unset means no reset email; an invalid URL fails the boot. |
 
 ## Architecture
 
 ### What is actually wired
 
-`AppModule` imports `GlobalConfigurationsModule` (global; exports `AuthenticationConf`), `DataAccessModule` (global; exports `PrismaService`), `AuthenticationModule`, and `UserModule`, and registers `JwtStrategy`, `GoogleStrategy`, and `JwtGuard`.
+`AppModule` imports `GlobalConfigurationsModule` (global; exports `AuthenticationConf`), `DataAccessModule` (global; exports `PrismaService`), `AuthenticationModule` (exports `TokenService` and `AuthUtils`), `UserModule`, `EmailModule` and `PasswordModule` (both import `NotificationsModule` for `MailingService`), and registers `JwtStrategy`, `GoogleStrategy`, and `JwtGuard`.
 
-`src/email`, `src/password`, and `src/notifications` contain controllers/services/repositories but have **no module and are not imported anywhere** — they compile, but their routes are not served (the Postman collection in `postman/` lists them anyway). `src/gaurds/` and `src/test.js` are empty.
+`src/gaurds/` and `src/test.js` are empty.
 
 ### Feature layout
 
@@ -90,7 +93,15 @@ Each feature directory follows `*.controller.ts` → `*.service.ts` → `*.repos
 
 - User routes are scoped to the caller's account: `UserRepository` filters on the JWT's `account`, so a user in another account answers 404. `GET /user/:id` needs no permission; `PUT` and `DELETE` require `user` `U` / `D`.
 - `DELETE /user/:userId` is routed but answers 501 (not implemented). Name route parameters with word characters only (`:userId`, not `:user-id`): Express ends the name at the hyphen, so the route never matches.
-- The unwired email and password controllers use `@RequirePermissions` but have no account check yet; add one before registering them.
+- Email routes are scoped to the caller's account too. Adding an email and `PUT /user/:userId/password` work for the caller's own user only (403 otherwise): a verified address can reset the password, so adding one to another user would hand that user over.
+
+### Email verification and password reset
+
+- **Verification**: the link in the email (24 hours) opens `GET /user/:userId/email/:emailId/verify/:token`, a page that changes nothing; its button sends the `POST` that verifies. This keeps link scanners from verifying an address and state changes out of `GET`.
+- **Unverified addresses prove nothing**, because anybody can add one: they get no reset link, and a Google signup removes an unverified row with its address.
+- **Forgotten password**: `POST /user/password/forgot` always answers 200 and sends the email in the background, so neither the answer nor its timing tells whether the address is known.
+- **Reset token** (1 hour): names the `user_email` row and the `password` row it replaces (`null` for a Google-only user). Every change creates a new `password` row, so the token works once; keep it that way. A password change ends all sessions of the user. A login that checked the old password meanwhile is refused: `startSession` locks the user row and looks for the `password` row again.
+- **New passwords** follow the signup rules, including the one about the username.
 
 ### Data model (`prisma/schema.prisma`)
 

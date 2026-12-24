@@ -48,9 +48,7 @@ const syntax = (...options) => ({
 });
 
 // ---- no-restricted-imports ------------------------------------------------
-const anywhere = [
-  { regex: '^src/', message: 'Use a relative path.' },
-];
+const anywhere = [{ regex: '^src/', message: 'Use a relative path.' }];
 const prismaService = {
   regex: '(^|/)data-access(/|$)',
   importNames: ['PrismaService'],

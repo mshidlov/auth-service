@@ -213,8 +213,14 @@ export class AuthenticationRepository {
     });
   }
 
-  /** Starts a session next to the ones the user has on other devices. */
-  async startSession(userId: bigint): Promise<IssuedRefreshToken> {
+  /**
+   * Starts a session next to the ones the user has on other devices. Returns null when
+   * `passwordId`, the password that the user signed in with, was replaced in the meantime.
+   */
+  async startSession(
+    userId: bigint,
+    passwordId?: bigint,
+  ): Promise<IssuedRefreshToken | null> {
     const expired = await this.prismaService.refresh_session.findMany({
       where: { userId, expiresAt: { lte: new Date() } },
       select: { id: true },
@@ -225,7 +231,18 @@ export class AuthenticationRepository {
         where: { id: { in: expired.map(({ id }) => id) } },
       });
     }
-    return this.createSession(this.prismaService, userId);
+    if (passwordId === undefined) {
+      return this.createSession(this.prismaService, userId);
+    }
+    return this.prismaService.$transaction(async (prisma) => {
+      // Waits for a password change, which locks this row first and ends all sessions
+      await prisma.$queryRaw`SELECT id FROM user WHERE id = ${userId} FOR UPDATE`;
+      const current = await prisma.password.findFirst({
+        where: { id: passwordId, userId },
+        select: { id: true },
+      });
+      return current ? this.createSession(prisma, userId) : null;
+    });
   }
 
   private async createSession(
@@ -442,6 +459,23 @@ export class AuthenticationRepository {
     });
   }
 
+  /** For an address whose owner the SSO provider has verified: whoever added it did not. */
+  private async removeUnverifiedEmail(
+    prisma: transaction,
+    email: string,
+  ): Promise<void> {
+    const unverified = await prisma.user_email.findFirst({
+      where: { email, isVerified: false },
+      select: { id: true },
+    });
+    if (unverified) {
+      // By id: a delete by email that finds nothing locks a range, and can deadlock with another signup
+      await prisma.user_email.deleteMany({
+        where: { id: unverified.id, isVerified: false },
+      });
+    }
+  }
+
   async createSsoUserAccount(
     single_sign_on_origin: single_sign_on_origin,
     id: string,
@@ -456,6 +490,7 @@ export class AuthenticationRepository {
     userRole: user_role & { role: role };
   }> {
     return this.prismaService.$transaction(async (prisma) => {
+      await this.removeUnverifiedEmail(prisma, email);
       const user = await prisma.user.create({
         data: {
           username: username,
@@ -500,13 +535,15 @@ export class AuthenticationRepository {
     });
   }
 
-  async isEmailExist(email: string): Promise<boolean> {
-    return !!(await this.prismaService.user_email.findUnique({
+  /** An unverified address does not count: anybody can add one they do not own. */
+  async isVerifiedEmailTaken(email: string): Promise<boolean> {
+    return !!(await this.prismaService.user_email.findFirst({
       select: {
         id: true,
       },
       where: {
         email,
+        isVerified: true,
       },
     }));
   }

@@ -36,7 +36,7 @@ describe('authentication logging', () => {
   describe('AuthenticationConf', () => {
     const conf = (values: Record<string, string>) =>
       new AuthenticationConf({
-        get: (name: string) => values[name],
+        get: (name: string) => ({ JWT_EXPIRES_IN: '15m', ...values })[name],
       } as unknown as ConfigService);
 
     it('logs no part of the secrets', () => {

@@ -1,21 +1,30 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { CreateEmailAddressDto } from './entities/create-email-address.dto';
-import { EmailAddressDto } from './entities';
+import { CreateEmailAddressDto, EmailAddressDto } from './entities';
 import { EmailRepository } from './email.repository';
 import { EmailConfig } from './email.config';
-import { JwtPayload, TokenService } from '../auth/token.service';
+import { JwtPayloadDto } from '../auth/entities';
+import { Jwt, JwtPayload, TokenService } from '../auth/token.service';
 import { TokenPurpose } from '../auth/token-purpose';
 import type { user, user_email } from '../generated/prisma/client';
 import { LimitationExceedException, UniqueException } from './exceptions';
+import { describeError } from '../logging/describe-error';
+import { setRequestUser } from '../logging/request-context';
 import { MailingService } from '../notifications/mailing.service';
+
+const VERIFICATION_TOKEN_TTL = '24h';
 
 @Injectable()
 export class EmailService {
+  private readonly logger = new Logger(EmailService.name);
+
   constructor(
     private readonly emailConfig: EmailConfig,
     private readonly tokenService: TokenService,
@@ -23,107 +32,156 @@ export class EmailService {
     private readonly emailRepository: EmailRepository,
   ) {}
 
+  /**
+   * Users can only add an address to themselves: a verified address can reset
+   * the password, so adding one to somebody else would hand over their user.
+   */
   async createEmail(
+    caller: JwtPayloadDto,
     userId: number,
     createEmailAddressDto: CreateEmailAddressDto,
   ): Promise<EmailAddressDto> {
-    let email: user_email & { user: user };
-    try {
-      email = await this.emailRepository.createEmail(
-        userId,
-        createEmailAddressDto.email,
-      );
-    } catch (error) {
-      switch (error.name) {
-        case LimitationExceedException.name:
-          throw new ConflictException(
-            `Cannot add more than ${this.emailConfig.maxAssociatedEmails} emails`,
-          );
-        case UniqueException.name:
-          throw new ConflictException(
-            `Email ${createEmailAddressDto.email} already exists`,
-          );
-        default:
-          throw error;
-      }
+    if (caller.id !== userId) {
+      throw new ForbiddenException('Cannot add an email to another user');
+    }
+    const email = await this.saveEmail(caller, createEmailAddressDto.email);
+    if (!email) {
+      throw new NotFoundException(`User with id ${userId} not found`);
     }
     try {
-      await this.sendVerificationEmail(
-        email.id,
-        createEmailAddressDto.email,
-        email.user.username,
-      );
+      await this.sendVerificationEmail(email);
     } catch (error) {
-      console.error(
-        `Failed to send verification email to ${createEmailAddressDto.email} for user ${userId} with error: ${error.message}`,
+      this.logger.error(
+        `Failed to send the verification email for email ${email.id} of user ${userId}`,
+        describeError(error),
       );
     }
-    return {
-      id: Number(email.id),
-      email: email.email,
-      isPrimary: email.isPrimary,
-      isVerified: email.isVerified,
-      createdAt: email.createdAt,
-      updatedAt: email.updatedAt,
-    };
+    return this.toDto(email);
   }
 
-  async getEmail(userId: number, emailId: number): Promise<EmailAddressDto> {
-    const email = await this.emailRepository.getEmail(userId, emailId);
+  async getEmail(
+    userId: number,
+    accountId: number,
+    emailId: number,
+  ): Promise<EmailAddressDto> {
+    const email = await this.emailRepository.getEmail(
+      userId,
+      accountId,
+      emailId,
+    );
     if (!email) {
-      throw new NotFoundException(
-        `Email with id ${emailId} not found for user ${userId}`,
-      );
+      throw this.emailNotFound(userId, emailId);
     }
-    return {
-      id: Number(email.id),
-      email: email.email,
-      isPrimary: email.isPrimary,
-      isVerified: email.isVerified,
-      createdAt: email.createdAt,
-      updatedAt: email.updatedAt,
-    };
+    return this.toDto(email);
   }
 
-  async getEmails(userId: number): Promise<EmailAddressDto[]> {
-    const emails = await this.emailRepository.getEmails(userId);
-    return emails.map((email) => ({
-      id: Number(email.id),
-      email: email.email,
-      isPrimary: email.isPrimary,
-      isVerified: email.isVerified,
-      createdAt: email.createdAt,
-      updatedAt: email.updatedAt,
-    }));
+  async getEmails(
+    userId: number,
+    accountId: number,
+  ): Promise<EmailAddressDto[]> {
+    const emails = await this.emailRepository.getEmails(userId, accountId);
+    if (!emails) {
+      throw new NotFoundException(`User with id ${userId} not found`);
+    }
+    return emails.map((email) => this.toDto(email));
   }
 
-  async deleteEmail(userId: number, emailId: number): Promise<void> {
-    const email = await this.emailRepository.deleteEmail(userId, emailId);
-    if (!email) {
-      throw new NotFoundException(
-        `Email with id ${emailId} not found for user ${userId}`,
-      );
+  async deleteEmail(
+    userId: number,
+    accountId: number,
+    emailId: number,
+  ): Promise<void> {
+    if (!(await this.emailRepository.deleteEmail(userId, accountId, emailId))) {
+      throw this.emailNotFound(userId, emailId);
     }
+  }
+
+  /** Throws a 401 unless the token was sent to exactly this address of this user. */
+  async checkVerificationToken(
+    userId: number,
+    emailId: number,
+    token: string,
+  ): Promise<void> {
+    let decoded: Jwt;
+    try {
+      decoded = await this.tokenService.verify(
+        token,
+        TokenPurpose.EMAIL_VERIFICATION,
+      );
+    } catch {
+      throw new UnauthorizedException('Invalid token');
+    }
+    const claims = decoded.payload as JwtPayload;
+    if (claims.emailId !== emailId || claims.userId !== userId) {
+      throw new UnauthorizedException('Invalid token');
+    }
+    setRequestUser(userId);
   }
 
   async verifyEmail(
     userId: number,
     emailId: number,
     token: string,
-  ): Promise<EmailAddressDto> {
-    const decodedToken = await this.tokenService.verify(
-      token,
-      TokenPurpose.EMAIL_VERIFICATION,
-    );
-    if (emailId !== (decodedToken.payload as JwtPayload).emailId) {
-      throw new UnauthorizedException('Invalid token');
+  ): Promise<void> {
+    await this.checkVerificationToken(userId, emailId, token);
+    if (!(await this.emailRepository.verifyEmail(userId, emailId))) {
+      throw this.emailNotFound(userId, emailId);
     }
-    const email = await this.emailRepository.verifyEmail(userId, emailId);
-    if (!email) {
-      throw new NotFoundException(
-        `Email with id ${emailId} not found for user ${userId}`,
+  }
+
+  private async saveEmail(
+    caller: JwtPayloadDto,
+    email: string,
+  ): Promise<(user_email & { user: user }) | null> {
+    const { maxAssociatedEmails } = this.emailConfig;
+    try {
+      return await this.emailRepository.createEmail(
+        caller.id,
+        caller.account,
+        email,
+        maxAssociatedEmails,
       );
+    } catch (error) {
+      if (error instanceof LimitationExceedException) {
+        throw new ConflictException(
+          `Cannot add more than ${maxAssociatedEmails} emails`,
+        );
+      }
+      if (error instanceof UniqueException) {
+        throw new ConflictException('Email already exists');
+      }
+      throw error;
     }
+  }
+
+  private async sendVerificationEmail(
+    email: user_email & { user: user },
+  ): Promise<void> {
+    const { verificationHost } = this.emailConfig;
+    if (!verificationHost) {
+      throw new ServiceUnavailableException('VERIFICATION_HOST is not set');
+    }
+    const userId = Number(email.userId);
+    const emailId = Number(email.id);
+    const token = await this.tokenService.sign(
+      { userId, emailId },
+      TokenPurpose.EMAIL_VERIFICATION,
+      { expiresIn: VERIFICATION_TOKEN_TTL },
+    );
+    await this.mailingService.sendVerificationEmail(
+      email.email,
+      email.user.username,
+      `${verificationHost}/user/${userId}/email/${emailId}/verify/${token}`,
+    );
+  }
+
+  private emailNotFound(userId: number, emailId: number): NotFoundException {
+    return new NotFoundException(
+      `Email with id ${emailId} not found for user ${userId}`,
+    );
+  }
+
+  private toDto(email: user_email): EmailAddressDto {
     return {
       id: Number(email.id),
       email: email.email,
@@ -132,22 +190,5 @@ export class EmailService {
       createdAt: email.createdAt,
       updatedAt: email.updatedAt,
     };
-  }
-
-  private async sendVerificationEmail(
-    emailId: bigint,
-    email: string,
-    username: string,
-  ) {
-    const JWT = await this.tokenService.sign(
-      { emailId: Number(emailId) },
-      TokenPurpose.EMAIL_VERIFICATION,
-    );
-    const validationLink = `${this.emailConfig.verificationHost}/auth/verify/email/${JWT}`;
-    return this.mailingService.sendVerificationEmail(
-      email,
-      username,
-      validationLink,
-    );
   }
 }

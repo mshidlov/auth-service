@@ -17,6 +17,7 @@ describe('password login', () => {
   const utils = new AuthUtils(createAuthOptions());
   const weakUtils = new AuthUtils({ ...createAuthOptions(), iterations: 1 });
   const replacePasswordHash = jest.fn();
+  const startSession = jest.fn();
   let hashPassword: jest.SpyInstance;
 
   const row = async (hasher: AuthUtils) => {
@@ -29,7 +30,7 @@ describe('password login', () => {
       { sign: async () => 'jwt' } as unknown as TokenService,
       {
         getUserByUsername: async () => user,
-        startSession: async () => ({ token: 'refresh' }),
+        startSession,
         getUserRolesAndPermissions: async () => ({
           roles: [],
           permissions: [],
@@ -46,6 +47,7 @@ describe('password login', () => {
 
   beforeEach(() => {
     replacePasswordHash.mockReset().mockResolvedValue(true);
+    startSession.mockReset().mockResolvedValue({ token: 'refresh' });
     hashPassword = jest.spyOn(utils, 'hashPassword');
   });
   afterEach(() => jest.restoreAllMocks());
@@ -58,6 +60,15 @@ describe('password login', () => {
 
     expect(hashPassword).not.toHaveBeenCalled();
     expect(replacePasswordHash).not.toHaveBeenCalled();
+  });
+
+  it('answers 401 when the password is replaced during the login', async () => {
+    startSession.mockResolvedValue(null);
+
+    await expect(login(user(await row(utils)))).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(startSession).toHaveBeenCalledWith(1n, 5n);
   });
 
   it('upgrades a single-iteration hash', async () => {
@@ -145,7 +156,8 @@ describe('AuthenticationModule', () => {
   it('passes PASSWORD_PEPPER on to the hashing options', () => {
     jest.spyOn(Logger.prototype, 'log').mockImplementation();
     const conf = new AuthenticationConf({
-      get: (name: string) => `value of ${name}`.padEnd(32, '.'),
+      get: (name: string) =>
+        name === 'JWT_EXPIRES_IN' ? '15m' : `value of ${name}`.padEnd(32, '.'),
     } as any);
     const provider = Reflect.getMetadata(
       'providers',

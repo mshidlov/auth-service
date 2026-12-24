@@ -32,7 +32,7 @@ import {
     AuthenticationRepository,
     AuthenticationService,
   ],
-  // For JwtStrategy, which AppModule provides
-  exports: [AuthenticationRepository],
+  // AuthenticationRepository is for JwtStrategy, which AppModule provides
+  exports: [AuthenticationRepository, AuthUtils, TokenService],
 })
 export class AuthenticationModule {}
