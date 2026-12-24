@@ -173,4 +173,17 @@ describe('Auth service (e2e)', () => {
         .expect(401);
     },
   );
+
+  it('answers 429 after 5 failed logins for a username', async () => {
+    const credentials = newCredentials();
+    for (let i = 0; i < 5; i++) {
+      await http().post('/login').send(credentials).expect(401);
+    }
+
+    const blocked = await http().post('/login').send(credentials).expect(429);
+
+    const seconds = Number(blocked.get('Retry-After'));
+    expect(seconds).toBeGreaterThan(0);
+    expect(seconds).toBeLessThanOrEqual(15 * 60);
+  });
 });

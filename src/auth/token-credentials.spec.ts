@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
@@ -11,6 +12,11 @@ import { AuthenticationService } from './authentication.service';
 import { AuthUtils } from './auth.util';
 import { TokenPurpose } from './token-purpose';
 import { TokenService } from './token.service';
+import { RateLimitConfig } from '../rate-limit/rate-limit.config';
+import {
+  MemoryRateLimitStore,
+  RATE_LIMIT_STORE,
+} from '../rate-limit/rate-limit.store';
 
 const USER_ID = 7;
 const REFRESH_TOKEN = 'stored-refresh-token';
@@ -59,6 +65,12 @@ describe('token credentials', () => {
       controllers: [AuthenticationController],
       providers: [
         AuthenticationService,
+        ConfigService,
+        RateLimitConfig,
+        {
+          provide: RATE_LIMIT_STORE,
+          useFactory: () => new MemoryRateLimitStore(),
+        },
         AuthenticationRepository,
         TokenService,
         { provide: AuthUtils, useValue: {} },

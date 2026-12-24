@@ -4,6 +4,9 @@ import type {
 } from '@nestjs/common/interfaces/external/cors-options.interface';
 import type { Request } from 'express';
 
+// Without this, scripts of other origins cannot read the header of a 429
+const EXPOSED_HEADERS = ['Retry-After'];
+
 const ORIGIN_PATTERN = /^[a-z][a-z0-9+.-]*:\/\/[^\s/?#@*]+$/i;
 
 /**
@@ -52,7 +55,11 @@ export function createCorsOptions(
         'CORS_ORIGIN must list the allowed origins when NODE_ENV is "production"',
       );
     }
-    return { origin: '*', credentials: false };
+    return {
+      origin: '*',
+      credentials: false,
+      exposedHeaders: EXPOSED_HEADERS,
+    };
   }
 
   // A delegate, because static options would send
@@ -61,5 +68,6 @@ export function createCorsOptions(
     callback(null, {
       origin: allowedOrigins,
       credentials: allowedOrigins.includes(request.headers.origin),
+      exposedHeaders: EXPOSED_HEADERS,
     });
 }

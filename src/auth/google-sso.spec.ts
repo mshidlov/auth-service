@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
@@ -11,6 +12,11 @@ import { AuthUtils } from './auth.util';
 import { GoogleStrategy } from './strategies/google.strategy';
 import { OAUTH_STATE_COOKIE } from './strategies/oauth-state.store';
 import { TokenService } from './token.service';
+import { RateLimitConfig } from '../rate-limit/rate-limit.config';
+import {
+  MemoryRateLimitStore,
+  RATE_LIMIT_STORE,
+} from '../rate-limit/rate-limit.store';
 
 const SUCCESS_URL = 'https://app.test/welcome';
 const ERROR_URL = 'https://app.test/sso-error';
@@ -66,6 +72,12 @@ describe('Google SSO', () => {
       controllers: [AuthenticationController],
       providers: [
         AuthenticationService,
+        ConfigService,
+        RateLimitConfig,
+        {
+          provide: RATE_LIMIT_STORE,
+          useFactory: () => new MemoryRateLimitStore(),
+        },
         GoogleStrategy,
         { provide: AuthUtils, useValue: {} },
         { provide: TokenService, useValue: { sign: async () => 'jwt' } },

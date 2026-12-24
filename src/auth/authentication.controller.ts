@@ -30,6 +30,7 @@ import {
   setTokenCookies,
 } from './token-cookies';
 import { describeError } from '../logging/describe-error';
+import { RateLimited } from '../rate-limit/rate-limit.decorator';
 
 @Controller()
 export class AuthenticationController {
@@ -41,6 +42,7 @@ export class AuthenticationController {
   ) {}
 
   @Post('login')
+  @RateLimited('login')
   async login(
     @Body() loginRequest: LoginRequest,
     @Res({ passthrough: true }) response: Response,
@@ -59,6 +61,7 @@ export class AuthenticationController {
   }
 
   @Post('signup')
+  @RateLimited('signup')
   async signup(
     @Body() signupRequest: SignupRequest,
     @Res({ passthrough: true }) response: Response,
@@ -109,6 +112,7 @@ export class AuthenticationController {
   }
 
   @Post('refresh')
+  @RateLimited('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
     @Req() req: Request,
