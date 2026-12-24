@@ -31,6 +31,8 @@ model user {
   isVerified       Boolean          @default(false)
   isBlocked        Boolean          @default(false)
   isDeleted        Boolean          @default(false)
+  /// Access tokens carry this number; raising it revokes all that were issued before
+  tokenVersion     Int              @default(0)
   accountId        BigInt
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt

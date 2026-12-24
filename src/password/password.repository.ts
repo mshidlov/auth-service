@@ -39,6 +39,11 @@ export class PasswordRepository {
           },
         });
       }
+      // Revokes the access tokens issued under the old password
+      await connection.user.updateMany({
+        where: { id: BigInt(userId), isDeleted: false },
+        data: { tokenVersion: { increment: 1 } },
+      });
       return connection.password.create({
         data: {
           salt,

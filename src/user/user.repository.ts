@@ -28,6 +28,7 @@ export class UserRepository {
       | 'isDeleted'
       | 'isVerified'
       | 'isBlocked'
+      | 'tokenVersion'
       | 'updatedAt'
       | 'createdAt'
     >,

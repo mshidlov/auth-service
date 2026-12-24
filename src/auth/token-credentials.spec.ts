@@ -16,7 +16,12 @@ const USER_ID = 7;
 const REFRESH_TOKEN = 'stored-refresh-token';
 
 describe('token credentials', () => {
-  const row = { id: 1n, userId: BigInt(USER_ID), token: REFRESH_TOKEN };
+  const row = {
+    id: 1n,
+    userId: BigInt(USER_ID),
+    token: REFRESH_TOKEN,
+    user: { tokenVersion: 4 },
+  };
   type Where = { userId: unknown; token?: string | { equals?: unknown } };
   // Like Prisma, does not compare a filter that is not a plain value
   const findFirst = jest.fn(async ({ where }: { where: Where }) => {
@@ -30,6 +35,7 @@ describe('token credentials', () => {
       : null;
   });
   const deleteRow = jest.fn(async () => row);
+  const updateUser = jest.fn(async () => ({}));
   const refresh_token = { findFirst, delete: deleteRow };
   let app: INestApplication<App>;
   let accessToken: string;
@@ -61,7 +67,7 @@ describe('token credentials', () => {
           useValue: {
             refresh_token,
             $transaction: (run: (connection: object) => unknown) =>
-              run({ refresh_token }),
+              run({ refresh_token, user: { updateMany: updateUser } }),
           },
         },
       ],
@@ -114,6 +120,14 @@ describe('token credentials', () => {
         cookies(accessToken, REFRESH_TOKEN),
       ).expect(200);
       expect(res.body).toMatchObject({ refresh_token: REFRESH_TOKEN });
+      const { payload } = await app
+        .get(TokenService)
+        .verify(
+          (res.body as { access_token: string }).access_token,
+          TokenPurpose.ACCESS,
+        );
+      // The current version, not the one of the old access token
+      expect(payload).toMatchObject({ id: USER_ID, version: 4 });
       const setCookies = res.get('Set-Cookie');
       expect(setCookies).toHaveLength(2);
       for (const cookie of setCookies) {
@@ -169,6 +183,10 @@ describe('token credentials', () => {
         );
       }
       expect(deleteRow).toHaveBeenCalledWith({ where: { id: row.id } });
+      expect(updateUser).toHaveBeenCalledWith({
+        where: { id: row.userId, isDeleted: false },
+        data: { tokenVersion: { increment: 1 } },
+      });
     });
 
     it.each(['/logout', `/logout/${USER_ID}`, '/refresh'])(
@@ -188,6 +206,7 @@ describe('token credentials', () => {
         /__Host-access_token=;.*__Host-refresh_token=;/,
       );
       expect(deleteRow).not.toHaveBeenCalled();
+      expect(updateUser).not.toHaveBeenCalled();
     });
   });
 

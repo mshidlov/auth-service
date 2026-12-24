@@ -166,7 +166,10 @@ describe('security event logging', () => {
       roles: [],
       permissions: [],
     });
-    repository.getRefreshToken.mockResolvedValue({ userId: 7n });
+    repository.getRefreshToken.mockResolvedValue({
+      userId: 7n,
+      user: { tokenVersion: 0 },
+    });
     repository.deleteRefreshToken.mockResolvedValue({});
     profile = { id: 'google-id', email: EMAIL, verified: true };
   });
