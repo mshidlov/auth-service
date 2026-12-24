@@ -39,7 +39,11 @@ export class PasswordRepository {
           },
         });
       }
-      // Revokes the access tokens issued under the old password
+      // Ends every session started with the old password: without its refresh token
+      // an old session cannot get an access token with the new version
+      await connection.refresh_token.deleteMany({
+        where: { userId: BigInt(userId) },
+      });
       await connection.user.updateMany({
         where: { id: BigInt(userId), isDeleted: false },
         data: { tokenVersion: { increment: 1 } },

@@ -37,6 +37,10 @@ describe('token credentials', () => {
   const deleteRow = jest.fn(async () => row);
   const updateUser = jest.fn(async () => ({}));
   const refresh_token = { findFirst, delete: deleteRow };
+  const transaction = jest.fn(
+    (run: (connection: object) => unknown, _options?: object) =>
+      run({ refresh_token, user: { updateMany: updateUser } }),
+  );
   let app: INestApplication<App>;
   let accessToken: string;
 
@@ -66,8 +70,7 @@ describe('token credentials', () => {
           provide: PrismaService,
           useValue: {
             refresh_token,
-            $transaction: (run: (connection: object) => unknown) =>
-              run({ refresh_token, user: { updateMany: updateUser } }),
+            $transaction: transaction,
           },
         },
       ],
@@ -128,6 +131,10 @@ describe('token credentials', () => {
         );
       // The current version, not the one of the old access token
       expect(payload).toMatchObject({ id: USER_ID, version: 4 });
+      // Without one snapshot, a concurrent logout could still yield a valid token
+      expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
+        isolationLevel: 'RepeatableRead',
+      });
       const setCookies = res.get('Set-Cookie');
       expect(setCookies).toHaveLength(2);
       for (const cookie of setCookies) {
