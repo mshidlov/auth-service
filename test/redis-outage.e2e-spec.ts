@@ -49,11 +49,11 @@ class Relay {
     await closed;
   }
 
-  freeze(): void {
+  async freeze(): Promise<void> {
     this.sockets.forEach((socket) => socket.pause());
   }
 
-  thaw(): void {
+  async thaw(): Promise<void> {
     this.sockets.forEach((socket) => socket.resume());
   }
 }
