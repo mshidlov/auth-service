@@ -1,9 +1,10 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { EmailController } from './email.controller';
 import { EmailService } from './email.service';
+import { createValidationPipe } from '../validation-pipe';
 
 describe('EmailController', () => {
   const service = {
@@ -18,7 +19,7 @@ describe('EmailController', () => {
       providers: [{ provide: EmailService, useValue: service }],
     }).compile();
     app = module.createNestApplication({ logger: false });
-    app.useGlobalPipes(new ValidationPipe());
+    app.useGlobalPipes(createValidationPipe());
     await app.init();
   });
 

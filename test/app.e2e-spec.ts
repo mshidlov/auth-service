@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -12,6 +11,7 @@ import {
 } from '../src/auth/refresh-token';
 import { PrismaService } from '../src/data-access';
 import { installMiddleware } from '../src/install-middleware';
+import { createValidationPipe } from '../src/validation-pipe';
 
 describe('Auth service (e2e)', () => {
   let app: NestExpressApplication;
@@ -30,7 +30,7 @@ describe('Auth service (e2e)', () => {
     app = moduleFixture.createNestApplication<NestExpressApplication>();
     // The same request handling as in main.ts
     installMiddleware(app, false, createCorsOptions(undefined, undefined), []);
-    app.useGlobalPipes(new ValidationPipe());
+    app.useGlobalPipes(createValidationPipe());
     await app.init();
   });
 
@@ -87,6 +87,36 @@ describe('Auth service (e2e)', () => {
       .post('/signup')
       .send({ ...newCredentials(), password: 'weak' })
       .expect(400);
+  });
+
+  it('answers 400 for a signup with a property that it does not declare', async () => {
+    const credentials = newCredentials();
+
+    const response = await http()
+      .post('/signup')
+      .send({ ...credentials, isVerified: true })
+      .expect(400);
+
+    expect(response.body).toMatchObject({
+      message: ['property isVerified should not exist'],
+    });
+    await http().post('/login').send(credentials).expect(401);
+  });
+
+  it('keeps token responses out of caches and sets the security headers', async () => {
+    const { headers } = await http()
+      .post('/signup')
+      .send(newCredentials())
+      .expect(201);
+
+    expect(headers).toMatchObject({
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'SAMEORIGIN',
+    });
+    expect(headers['strict-transport-security']).toMatch(/^max-age=\d+$/);
+    expect(headers['content-security-policy']).toContain("default-src 'self'");
+    expect(headers).not.toHaveProperty('x-powered-by');
   });
 
   it('logs in with the right password only', async () => {

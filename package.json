@@ -46,6 +46,7 @@
     "class-validator": "^0.15.1",
     "cookie-parser": "^1.4.7",
     "handlebars": "^4.7.10",
+    "helmet": "^9.0.0",
     "jest-html-reporters": "^4.0.0",
     "nodemailer": "^10.6.10",
     "passport": "^0.7.0",

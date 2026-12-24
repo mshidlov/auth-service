@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -9,6 +8,7 @@ import { createCorsOptions } from '../src/cors-options';
 import { PrismaService } from '../src/data-access';
 import { EmailAddressDto } from '../src/email/entities';
 import { installMiddleware } from '../src/install-middleware';
+import { createValidationPipe } from '../src/validation-pipe';
 import { MailingService } from '../src/notifications/mailing.service';
 
 const unique = () => randomBytes(8).toString('hex');
@@ -39,7 +39,7 @@ describe('Email and password routes (e2e)', () => {
       .compile();
     app = moduleFixture.createNestApplication<NestExpressApplication>();
     installMiddleware(app, false, createCorsOptions(undefined, undefined), []);
-    app.useGlobalPipes(new ValidationPipe());
+    app.useGlobalPipes(createValidationPipe());
     await app.init();
   });
 
@@ -215,5 +215,21 @@ describe('Email and password routes (e2e)', () => {
     await update(user.id, 'wrong').expect(403);
     await update(user.id, user.password).expect(200);
     await login(user.username, password).expect(201);
+  });
+
+  it('stores a name as long as its column, and answers 400 to a longer one', async () => {
+    const user = await signup();
+    const update = (firstName: string) =>
+      http()
+        .put(`/user/${user.id}`)
+        .auth(user.session.access_token, { type: 'bearer' })
+        .send({ firstName, lastName: 'Doe' });
+    const longest = '😀'.repeat(191);
+
+    const stored = await update(longest).expect(200);
+    expect(stored.body).toMatchObject({ firstName: longest });
+    await update('a'.repeat(192)).expect(400);
+    // MaxLength takes each pair for one character, the column for two
+    await update('a\uFE0F'.repeat(96)).expect(400);
   });
 });

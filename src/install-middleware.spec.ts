@@ -77,4 +77,39 @@ describe('installMiddleware', () => {
       expect(headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
     }
   });
+
+  it('sets the security headers, also on what a later middleware answers', async () => {
+    const server = await start(false);
+
+    const answered = await server.get('/probe').expect(200);
+    const preflight = await server
+      .options('/probe')
+      .set('Origin', 'https://app.example.com')
+      .set('Access-Control-Request-Method', 'POST')
+      .expect(204);
+    const rejected = await server
+      .post('/probe')
+      .set('Content-Type', 'text/plain')
+      .send('text')
+      .expect(415);
+    const unknown = await server.get('/no-such-route').expect(404);
+
+    for (const { headers } of [answered, preflight, rejected, unknown]) {
+      expect(headers).toMatchObject({
+        'cache-control': 'no-store',
+        'strict-transport-security': 'max-age=31536000',
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'SAMEORIGIN',
+        'referrer-policy': 'no-referrer',
+      });
+      expect(headers['content-security-policy']).toContain(
+        "default-src 'self'",
+      );
+      expect(headers['content-security-policy']).not.toContain(
+        'upgrade-insecure-requests',
+      );
+      expect(headers).not.toHaveProperty('x-powered-by');
+      expect(headers).not.toHaveProperty('cross-origin-opener-policy');
+    }
+  });
 });
