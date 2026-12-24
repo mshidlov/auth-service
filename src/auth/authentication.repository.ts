@@ -193,6 +193,17 @@ export class AuthenticationRepository {
     return count > 0;
   }
 
+  /** What decides whether a user's access tokens are still accepted; null for a deleted user. */
+  async getTokenStatus(
+    userId: number,
+  ): Promise<Pick<user, 'isBlocked' | 'tokenVersion'> | null> {
+    return this.prismaService.user.findUnique({
+      where: { id: BigInt(userId), isDeleted: false },
+      select: { isBlocked: true, tokenVersion: true },
+    });
+  }
+
+  /** Also revokes every access token issued to the user so far. */
   async deleteRefreshToken(
     userId: number,
     refresh_token: string,
@@ -211,11 +222,16 @@ export class AuthenticationRepository {
         );
       }
 
-      return connection.refresh_token.delete({
+      const deleted = await connection.refresh_token.delete({
         where: {
           id: found.id,
         },
       });
+      await connection.user.updateMany({
+        where: { id: found.userId, isDeleted: false },
+        data: { tokenVersion: { increment: 1 } },
+      });
+      return deleted;
     });
   }
 
@@ -322,15 +338,21 @@ export class AuthenticationRepository {
     token: string,
   ): Promise<(refresh_token & { user: user }) | null> {
     this.assertTokenIsString(token);
-    return this.prismaService.refresh_token.findFirst({
-      where: {
-        userId: BigInt(userId),
-        token: { equals: token },
-      },
-      include: {
-        user: true,
-      },
-    });
+    // Prisma reads the token and its user in two queries. One snapshot for both keeps
+    // a concurrent logout from pairing the deleted token with the new tokenVersion.
+    return this.prismaService.$transaction(
+      (connection) =>
+        connection.refresh_token.findFirst({
+          where: {
+            userId: BigInt(userId),
+            token: { equals: token },
+          },
+          include: {
+            user: true,
+          },
+        }),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
   }
 
   async getUserByProviderId(

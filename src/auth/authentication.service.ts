@@ -5,7 +5,6 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import {
-  JwtPayloadDto,
   LoginRequest,
   LoginResponse,
   PermissionsDto,
@@ -15,7 +14,10 @@ import {
 import { AuthUtils } from './auth.util';
 import { Jwt, TokenService } from './token.service';
 import { TokenPurpose } from './token-purpose';
-import { parseAccessTokenPayload } from './access-token-payload';
+import {
+  AccessTokenClaims,
+  parseAccessTokenPayload,
+} from './access-token-payload';
 import { describeError } from '../logging/describe-error';
 import { setRequestUser } from '../logging/request-context';
 import { AuthenticationRepository } from './authentication.repository';
@@ -73,16 +75,10 @@ export class AuthenticationService {
       await this.authenticationRepository.getOrCreateUserRefreshToken(user.id);
     const permissionsAndRoles =
       await this.authenticationRepository.getUserRolesAndPermissions(user.id);
-    const JWT: string = await this.tokenService.sign(
-      {
-        id: Number(user.id),
-        account: Number(user.accountId),
-        roles: permissionsAndRoles.roles,
-        permissions: this.convertPermissionsToPermissionsDto(
-          permissionsAndRoles.permissions,
-        ),
-      },
-      TokenPurpose.ACCESS,
+    const JWT: string = await this.signToken(
+      user,
+      permissionsAndRoles.roles,
+      permissionsAndRoles.permissions,
     );
     return {
       access_token: JWT,
@@ -186,7 +182,7 @@ export class AuthenticationService {
     }
   }
 
-  private async tokenPayload(jwt: string): Promise<JwtPayloadDto> {
+  private async tokenPayload(jwt: string): Promise<AccessTokenClaims> {
     let decoded: Jwt;
     try {
       decoded = await this.tokenService.decode(jwt, TokenPurpose.ACCESS);
@@ -227,7 +223,7 @@ export class AuthenticationService {
       this.extractJwtTokenFromHeader(param?.headers?.access_token);
     const refresh_token =
       param?.cookies?.refresh_token || param?.headers?.refresh_token;
-    const tokenPayLoad: JwtPayloadDto = await this.tokenPayload(access_token);
+    const tokenPayLoad = await this.tokenPayload(access_token);
     const refreshToken = await this.authenticationRepository.getRefreshToken(
       tokenPayLoad.id,
       refresh_token,
@@ -247,10 +243,8 @@ export class AuthenticationService {
     return {
       access_token: await this.tokenService.sign(
         {
-          id: tokenPayLoad.id,
-          account: tokenPayLoad.account,
-          roles: tokenPayLoad.roles,
-          permissions: tokenPayLoad.permissions,
+          ...tokenPayLoad,
+          version: refreshToken.user.tokenVersion,
         },
         TokenPurpose.ACCESS,
       ),
@@ -317,18 +311,18 @@ export class AuthenticationService {
   }
 
   private async signToken(
-    id: number,
-    account: number,
+    user: Pick<user, 'id' | 'accountId' | 'tokenVersion'>,
     roles: string[],
     permissions: { resource: string; privilege: privilege }[],
   ): Promise<string> {
     const permissionsDto = this.convertPermissionsToPermissionsDto(permissions);
     return await this.tokenService.sign(
       {
-        id,
-        account,
+        id: Number(user.id),
+        account: Number(user.accountId),
         roles,
         permissions: permissionsDto,
+        version: user.tokenVersion,
       },
       TokenPurpose.ACCESS,
     );
@@ -343,12 +337,7 @@ export class AuthenticationService {
     const { roles, permissions } = permissionsAndRoles;
 
     return {
-      access_token: await this.signToken(
-        Number(id),
-        Number(accountId),
-        roles,
-        permissions,
-      ),
+      access_token: await this.signToken(ssoUser, roles, permissions),
       refresh_token: refreshToken.token,
       user: {
         id: Number(id),
@@ -372,12 +361,7 @@ export class AuthenticationService {
     setRequestUser(user.id);
     const mappedRoles = roles.map((it) => it.role.name);
     return {
-      access_token: await this.signToken(
-        Number(user.id),
-        Number(user.accountId),
-        mappedRoles,
-        permissions,
-      ),
+      access_token: await this.signToken(user, mappedRoles, permissions),
       refresh_token: user.refreshToken.token,
       user: {
         id: Number(user.id),

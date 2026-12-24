@@ -132,4 +132,45 @@ describe('Auth service (e2e)', () => {
     await http().post('/logout').set('Cookie', cookies(current)).expect(200);
     await http().post('/refresh').set('Cookie', cookies(current)).expect(401);
   });
+
+  it('revokes the access tokens of a user who logs out', async () => {
+    const { username, password, session } = await signup();
+    const readUser = (accessToken: string) =>
+      http()
+        .get(`/user/${session.user.id}`)
+        .auth(accessToken, { type: 'bearer' });
+
+    await http().post('/logout').set('Cookie', cookies(session)).expect(200);
+    await readUser(session.access_token).expect(401);
+
+    const response = await http()
+      .post('/login')
+      .send({ username, password })
+      .expect(201);
+    const next = response.body as LoginResponse;
+    await readUser(next.access_token).expect(200);
+    await readUser(session.access_token).expect(401);
+
+    const refreshed = await http()
+      .post('/refresh')
+      .set('Cookie', cookies(next))
+      .expect(200);
+    await readUser((refreshed.body as LoginResponse).access_token).expect(200);
+  });
+
+  it.each([{ isBlocked: true }, { isDeleted: true }])(
+    'rejects the access token of a user with %j',
+    async (state) => {
+      const { session } = await signup();
+      await prisma.user.update({
+        where: { id: BigInt(session.user.id) },
+        data: state,
+      });
+
+      await http()
+        .get(`/user/${session.user.id}`)
+        .auth(session.access_token, { type: 'bearer' })
+        .expect(401);
+    },
+  );
 });

@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { sign as signJwt, SignOptions } from 'jsonwebtoken';
 import request from 'supertest';
 import type { App } from 'supertest/types';
+import { AuthenticationRepository } from '../auth/authentication.repository';
 import { RequirePermissions } from '../auth/decorators';
 import { PrivilegeEnum } from '../auth/entities';
 import { JwtGuard } from '../auth/guards';
@@ -36,10 +37,11 @@ class GuardedController {
 
 describe('user authorization', () => {
   const originalSecret = process.env.JWT_SECRET;
+  const active = { isBlocked: false, isDeleted: false, tokenVersion: 0 };
   const rows = [
-    { id: 1n, accountId: 10n, isDeleted: false },
-    { id: 2n, accountId: 10n, isDeleted: false },
-    { id: 3n, accountId: 20n, isDeleted: false },
+    { id: 1n, accountId: 10n, ...active },
+    { id: 2n, accountId: 10n, ...active },
+    { id: 3n, accountId: 20n, ...active },
   ];
   // Like Prisma, ignores filters whose value is undefined
   type Where = Record<string, unknown>;
@@ -70,7 +72,7 @@ describe('user authorization', () => {
     const module = await Test.createTestingModule({
       imports: [UserModule],
       controllers: [GuardedController],
-      providers: [JwtStrategy],
+      providers: [JwtStrategy, AuthenticationRepository, PrismaService],
     })
       .overrideProvider(PrismaService)
       .useValue({
@@ -88,6 +90,40 @@ describe('user authorization', () => {
     await app?.close();
     if (originalSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = originalSecret;
+  });
+
+  describe('revocation', () => {
+    afterEach(() => Object.assign(rows[0], active));
+
+    it.each([
+      ['blocked', { isBlocked: true }],
+      ['deleted', { isDeleted: true }],
+      ['logged out', { tokenVersion: 1 }],
+    ])('rejects the token of a %s user', async (_name, state) => {
+      const token = { ...claims(), version: 0 };
+      await get('/user/2', token).expect(200);
+
+      Object.assign(rows[0], state);
+
+      await get('/user/2', token).expect(401);
+    });
+
+    it('rejects the token of a user who no longer exists', async () => {
+      await get('/user/2', { ...claims(), id: 99, version: 0 }).expect(401);
+    });
+
+    it('accepts a token without a version until the first logout', async () => {
+      await get('/user/2', claims()).expect(200);
+
+      rows[0].tokenVersion = 1;
+
+      await get('/user/2', claims()).expect(401);
+      await get('/user/2', { ...claims(), version: 1 }).expect(200);
+    });
+
+    it('rejects a version that is not a number', async () => {
+      await get('/user/2', { ...claims(), version: '0' }).expect(401);
+    });
   });
 
   describe('@RequirePermissions', () => {
