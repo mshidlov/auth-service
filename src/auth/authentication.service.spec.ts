@@ -62,7 +62,7 @@ describe('AuthenticationService', () => {
       getUserByProviderId: jest.fn(),
       getUserRolesAndPermissions: jest.fn(),
       startSession: jest.fn(),
-      isEmailExist: jest.fn(),
+      isVerifiedEmailTaken: jest.fn(),
       createSsoUserAccount: jest.fn(),
     };
     const service = new AuthenticationService(
@@ -102,7 +102,7 @@ describe('AuthenticationService', () => {
 
       expect(sign).not.toHaveBeenCalled();
       expect(repository.startSession).not.toHaveBeenCalled();
-      expect(repository.isEmailExist).not.toHaveBeenCalled();
+      expect(repository.isVerifiedEmailTaken).not.toHaveBeenCalled();
       expect(repository.createSsoUserAccount).not.toHaveBeenCalled();
     });
 

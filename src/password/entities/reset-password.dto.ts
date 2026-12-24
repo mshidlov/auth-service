@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import {
   IsNotEmpty,
   IsString,
@@ -7,10 +8,18 @@ import {
 import { IsNotCommonPassword, PASSWORD_MAX_LENGTH } from '../../decorators';
 
 export class ResetPasswordDto {
+  @ApiProperty({
+    type: String,
+    example: 'eyJhbGciOiJIUzI1NiJ9.e30.signature',
+  })
   @IsString()
   @IsNotEmpty()
   token: string;
 
+  @ApiProperty({
+    type: String,
+    example: 'N3w-passphrase!',
+  })
   @MaxLength(PASSWORD_MAX_LENGTH)
   @IsStrongPassword(
     {

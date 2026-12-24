@@ -1,17 +1,22 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
-import { EmailTemplateService } from './email-template.service';
+import { EmailContent, EmailTemplateService } from './email-template.service';
+import { MailingConfig } from './mailing.config';
 
+/** Every method rejects when the email could not be handed to the mail server. */
 @Injectable()
 export class MailingService {
   private readonly transporter: nodemailer.Transporter;
 
-  constructor(private readonly emailContentService: EmailTemplateService) {
+  constructor(
+    private readonly mailingConfig: MailingConfig,
+    private readonly emailTemplateService: EmailTemplateService,
+  ) {
     this.transporter = nodemailer.createTransport({
       service: 'gmail', // or your email service
       auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
+        user: mailingConfig.user,
+        pass: mailingConfig.password,
       },
     });
   }
@@ -21,38 +26,38 @@ export class MailingService {
     username: string,
     validationLink: string,
   ): Promise<void> {
-    const emailContent = this.emailContentService.get('email-validation', {
-      username,
-      validationLink,
-    });
-    return this.sendEmail(email, emailContent.subject, emailContent.message);
+    return this.sendEmail(
+      email,
+      this.emailTemplateService.get('email-validation', {
+        username,
+        validationLink,
+      }),
+    );
   }
 
   sendResetPassword(
     email: string,
     username: string,
-    resetPasswordPageURL: string,
+    resetPasswordLink: string,
   ): Promise<void> {
-    const emailContent = this.emailContentService.get('reset-password', {
-      username,
-      resetPasswordPageURL,
-    });
-    return this.sendEmail(email, emailContent.subject, emailContent.message);
+    return this.sendEmail(
+      email,
+      this.emailTemplateService.get('reset-password', {
+        username,
+        resetPasswordLink,
+      }),
+    );
   }
 
-  async sendEmail(to: string, subject: string, content: string): Promise<void> {
-    const mailOptions = {
-      from: process.env.EMAIL_USER,
-      to,
-      subject,
-      content,
-    };
-
-    try {
-      await this.transporter.sendMail(mailOptions);
-      console.log(`Email sent to ${to}`);
-    } catch (error) {
-      console.error(`Failed to send email to ${to}: ${error}`);
+  private async sendEmail(to: string, content: EmailContent): Promise<void> {
+    if (!this.mailingConfig.isConfigured) {
+      throw new ServiceUnavailableException('Sending email is not configured');
     }
+    await this.transporter.sendMail({
+      from: this.mailingConfig.user,
+      to,
+      subject: content.subject,
+      html: content.message,
+    });
   }
 }

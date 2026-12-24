@@ -11,6 +11,39 @@ import { TokenPurpose } from './token-purpose';
 import { TokenService } from './token.service';
 
 describe('AuthenticationRepository', () => {
+  describe('startSession after a password login', () => {
+    const connection = {
+      $queryRaw: jest.fn(),
+      password: { findFirst: jest.fn() },
+      refresh_session: {
+        create: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    };
+    const repository = new AuthenticationRepository({
+      ...connection,
+      $transaction: (run: (it: typeof connection) => unknown) =>
+        run(connection),
+    } as unknown as PrismaService);
+
+    beforeEach(() => connection.refresh_session.create.mockClear());
+
+    it('starts one while the password is still the current one', async () => {
+      connection.password.findFirst.mockResolvedValue({ id: 3n });
+      const session = await repository.startSession(1n, 3n);
+      expect(session.token).toEqual(expect.any(String));
+      expect(connection.password.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 3n, userId: 1n } }),
+      );
+    });
+
+    it('starts none when the password was replaced', async () => {
+      connection.password.findFirst.mockResolvedValue(null);
+      await expect(repository.startSession(1n, 3n)).resolves.toBeNull();
+      expect(connection.refresh_session.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('permissions of a new account owner', () => {
     const rows = [
       { id: 1n, resource: 'user', privilege: 'R', grantedToOwners: true },
@@ -40,6 +73,7 @@ describe('AuthenticationRepository', () => {
               ),
             ),
         },
+        user_email: { findFirst: () => Promise.resolve(null) },
         user_role: { create: createUserRole },
         refresh_session: { create: jest.fn() },
       };
@@ -53,7 +87,7 @@ describe('AuthenticationRepository', () => {
             findUnique: () => Promise.resolve(null),
             findFirst: () => Promise.resolve(null),
           },
-          user_email: { findUnique: () => Promise.resolve(null) },
+          user_email: { findFirst: () => Promise.resolve(null) },
           $transaction: (run: (prisma: unknown) => unknown) => run(transaction),
         } as unknown as PrismaService),
       );

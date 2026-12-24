@@ -361,10 +361,10 @@
 										}
 									]
 								},
-								"method": "GET",
+								"method": "POST",
 								"header": [],
 								"url": {
-									"raw": "{{host}}/user/{{user-id}}/email/verify/{{email-token}}",
+									"raw": "{{host}}/user/{{user-id}}/email/{{email-id}}/verify/{{email-token}}",
 									"host": [
 										"{{host}}"
 									],
@@ -372,6 +372,7 @@
 										"user",
 										"{{user-id}}",
 										"email",
+										"{{email-id}}",
 										"verify",
 										"{{email-token}}"
 									]

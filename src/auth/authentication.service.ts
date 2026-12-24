@@ -76,7 +76,11 @@ export class AuthenticationService {
 
     const refreshToken = await this.authenticationRepository.startSession(
       user.id,
+      user.password.id,
     );
+    if (!refreshToken) {
+      throw new UnauthorizedException('Invalid login credentials provided.');
+    }
     const permissionsAndRoles =
       await this.authenticationRepository.getUserRolesAndPermissions(user.id);
     const JWT: string = await this.signToken(
@@ -311,7 +315,7 @@ export class AuthenticationService {
   }
 
   private async ensureEmailIsUnique(email: string) {
-    if (await this.authenticationRepository.isEmailExist(email)) {
+    if (await this.authenticationRepository.isVerifiedEmailTaken(email)) {
       throw new UnauthorizedException('Email is already taken.');
     }
   }

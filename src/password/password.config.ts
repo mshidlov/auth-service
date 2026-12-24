@@ -1,17 +1,20 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { parseHttpUrl } from '../http-url';
 
 @Injectable()
 export class PasswordConfig {
-  private readonly _reset_password_page_url: string;
+  readonly resetPasswordPageUrl?: string;
 
   constructor(configService: ConfigService) {
-    this._reset_password_page_url = configService.get<string>(
+    this.resetPasswordPageUrl = parseHttpUrl(
       'PASSWORD_RESET_PAGE_URL',
-    );
-  }
-
-  get resetPasswordPageURL(): number {
-    return parseInt(this._reset_password_page_url);
+      configService.get<string>('PASSWORD_RESET_PAGE_URL'),
+    )?.href;
+    if (!this.resetPasswordPageUrl) {
+      new Logger(PasswordConfig.name).warn(
+        'PASSWORD_RESET_PAGE_URL is not set: no password reset email will be sent',
+      );
+    }
   }
 }
