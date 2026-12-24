@@ -39,14 +39,13 @@ export class PasswordRepository {
           },
         });
       }
-      // Ends every session started with the old password: without its refresh token
-      // an old session cannot get an access token with the new version
-      await connection.refresh_token.deleteMany({
-        where: { userId: BigInt(userId) },
-      });
+      // Whoever knew the old password must not stay signed in
       await connection.user.updateMany({
         where: { id: BigInt(userId), isDeleted: false },
         data: { tokenVersion: { increment: 1 } },
+      });
+      await connection.refresh_session.deleteMany({
+        where: { userId: BigInt(userId) },
       });
       return connection.password.create({
         data: {
