@@ -62,4 +62,48 @@ describe('RateLimitConfig', () => {
       'RATE_LIMIT_LOGIN_USERNAME',
     );
   });
+
+  describe('REDIS_URL', () => {
+    it.each([
+      'redis://localhost',
+      'rediss://user:p%40ss@redis.example.com:6380/2',
+      'redis://:secret@[::1]:6379/',
+    ])('accepts %p', (value) => {
+      expect(config({ REDIS_URL: ` ${value} ` }).redisUrl).toBe(value);
+    });
+
+    it.each([
+      'localhost:6379',
+      'http://:hunter2@localhost',
+      'redis://',
+      'redis://:hunter2@localhost/name',
+      'redis://:hunter2@local host',
+    ])('refuses %p without repeating it', (value) => {
+      let message = '';
+      try {
+        config({ REDIS_URL: value });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toContain('REDIS_URL is not valid');
+      expect(message).not.toContain('hunter2');
+    });
+
+    it('is required in production, unless there is one instance only', () => {
+      const production = { NODE_ENV: 'production' };
+
+      for (const value of [undefined, '', 'false', '1', 'TRUE']) {
+        expect(() =>
+          config({ ...production, RATE_LIMIT_SINGLE_INSTANCE: value }),
+        ).toThrow('REDIS_URL must be set');
+      }
+      expect(
+        config({ ...production, RATE_LIMIT_SINGLE_INSTANCE: 'true' }).redisUrl,
+      ).toBeUndefined();
+      expect(
+        config({ ...production, REDIS_URL: 'redis://localhost' }).redisUrl,
+      ).toBe('redis://localhost');
+      expect(config().redisUrl).toBeUndefined();
+    });
+  });
 });

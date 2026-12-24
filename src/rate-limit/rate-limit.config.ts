@@ -23,6 +23,27 @@ function parseRateLimit(
   return { name, max, windowMs: seconds * 1000 };
 }
 
+/** Never repeats the value, which can contain a password. */
+function parseRedisUrl(value: string | undefined): string | undefined {
+  const url = value?.trim();
+  if (!url) {
+    return undefined;
+  }
+  const { protocol, hostname, pathname } = URL.canParse(url)
+    ? new URL(url)
+    : ({} as Partial<URL>);
+  if (
+    !['redis:', 'rediss:'].includes(protocol) ||
+    !hostname ||
+    !/^(\/\d*)?$/.test(pathname)
+  ) {
+    throw new Error(
+      'REDIS_URL is not valid, expected redis[s]://[[user]:password@]host[:port][/database]',
+    );
+  }
+  return url;
+}
+
 @Injectable()
 export class RateLimitConfig {
   readonly loginPerAddress: RateLimit;
@@ -30,6 +51,8 @@ export class RateLimitConfig {
   readonly loginFailuresPerUsername: RateLimit;
   readonly signupPerAddress: RateLimit;
   readonly refreshPerAddress: RateLimit;
+  /** Unset if the counters are kept in the memory of this process. */
+  readonly redisUrl?: string;
 
   constructor(configService: ConfigService) {
     const limit = (variable: string, defaultValue: string, name: string) =>
@@ -65,5 +88,15 @@ export class RateLimitConfig {
       '30/60',
       'refresh attempts per address',
     );
+    this.redisUrl = parseRedisUrl(configService.get<string>('REDIS_URL'));
+    if (
+      !this.redisUrl &&
+      configService.get<string>('NODE_ENV') === 'production' &&
+      configService.get<string>('RATE_LIMIT_SINGLE_INSTANCE') !== 'true'
+    ) {
+      throw new Error(
+        'REDIS_URL must be set when NODE_ENV is "production", because every instance would allow the full rate limits otherwise. If there is only ever one instance, set RATE_LIMIT_SINGLE_INSTANCE=true instead',
+      );
+    }
   }
 }

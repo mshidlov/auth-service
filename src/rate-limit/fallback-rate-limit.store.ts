@@ -1,0 +1,85 @@
+import { Logger, OnApplicationShutdown } from '@nestjs/common';
+import { MemoryRateLimitStore } from './rate-limit.store';
+import type {
+  RateLimit,
+  RateLimitHit,
+  RateLimitStore,
+} from './rate-limit.store';
+
+const RETRY_AFTER_MS = 5000;
+const LOCAL_WINDOW = 'local:';
+
+export interface SharedRateLimitStore extends RateLimitStore {
+  close(): void;
+}
+
+/**
+ * Counts in the shared store, and in this process while that one fails. Logins
+ * then keep working and stay limited, but by each instance on its own. After a
+ * failure the shared store is left alone for a few seconds, so that not every
+ * request has to wait for its timeout.
+ */
+export class FallbackRateLimitStore
+  implements RateLimitStore, OnApplicationShutdown
+{
+  private readonly logger = new Logger(FallbackRateLimitStore.name);
+  private readonly local = new MemoryRateLimitStore();
+  private failing = false;
+  private retryAt = 0;
+
+  constructor(private readonly shared: SharedRateLimitStore) {}
+
+  async hit(limit: RateLimit, key: string): Promise<RateLimitHit> {
+    const counted = await this.trySharedStore(() =>
+      this.shared.hit(limit, key),
+    );
+    if (counted) {
+      return counted;
+    }
+    const { retryAfterMs, window } = await this.local.hit(limit, key);
+    return { retryAfterMs, window: window && LOCAL_WINDOW + window };
+  }
+
+  async release(limit: RateLimit, key: string, window: string): Promise<void> {
+    if (window.startsWith(LOCAL_WINDOW)) {
+      await this.local.release(limit, key, window.slice(LOCAL_WINDOW.length));
+    } else {
+      await this.trySharedStore(() => this.shared.release(limit, key, window));
+    }
+  }
+
+  async clear(limit: RateLimit, key: string): Promise<void> {
+    await this.local.clear(limit, key);
+    await this.trySharedStore(() => this.shared.clear(limit, key));
+  }
+
+  onApplicationShutdown(): void {
+    this.shared.close();
+  }
+
+  /** Undefined if the shared store failed, or did so a moment ago. */
+  private async trySharedStore<T>(
+    action: () => Promise<T>,
+  ): Promise<T | undefined> {
+    if (performance.now() < this.retryAt) {
+      return undefined;
+    }
+    try {
+      const result = await action();
+      if (this.failing) {
+        this.failing = false;
+        this.logger.log('Rate limits are shared between instances again');
+      }
+      return result;
+    } catch (error) {
+      this.retryAt = performance.now() + RETRY_AFTER_MS;
+      if (!this.failing) {
+        this.failing = true;
+        this.logger.error(
+          `Rate limits are counted per instance, because Redis failed: ${error instanceof Error ? error.message || error.name : 'unknown error'}`,
+        );
+      }
+      return undefined;
+    }
+  }
+}
