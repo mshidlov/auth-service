@@ -38,6 +38,11 @@ export class AuthenticationConf {
     this.logger.log(
       `            JWT_EXPIRES_IN = ${this.jwt_expire_in} (${lifetime} seconds)`,
     );
+    if (!/[a-z]/i.test(this.jwt_expire_in)) {
+      this.logger.warn(
+        `JWT_EXPIRES_IN has no unit, so it is read as milliseconds (${lifetime} seconds): use a unit, such as 15m`,
+      );
+    }
     if (lifetime > MAX_JWT_LIFETIME_SECONDS) {
       this.logger.warn(
         `JWT_EXPIRES_IN is above the recommended maximum of ${MAX_JWT_LIFETIME_SECONDS} seconds: services that verify access tokens themselves accept a revoked token until it expires`,
@@ -81,9 +86,9 @@ export class AuthenticationConf {
         expiresIn: expiresIn as jwt.SignOptions['expiresIn'],
       });
       expiresAt = (jwt.decode(token) as jwt.JwtPayload).exp;
-    } catch {
+    } catch (error) {
       throw new Error(
-        `JWT_EXPIRES_IN must be a time span such as 15m or 1h, got ${JSON.stringify(expiresIn)}`,
+        `Cannot sign a token with JWT_EXPIRES_IN, which must be a time span such as 15m or 1h, got ${JSON.stringify(expiresIn)}: ${(error as Error).message}`,
       );
     }
     const lifetime = expiresAt - issuedAt;

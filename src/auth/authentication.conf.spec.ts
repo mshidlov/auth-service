@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthenticationConf } from './authentication.conf';
@@ -12,9 +13,12 @@ describe('AuthenticationConf JWT_EXPIRES_IN', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  const load = (expiresIn: string | undefined) => {
+  const load = (
+    expiresIn: string | undefined,
+    secret = 'unit-test-secret-of-at-least-32-bytes',
+  ) => {
     const values: Record<string, string | undefined> = {
-      JWT_SECRET: 'unit-test-secret-of-at-least-32-bytes',
+      JWT_SECRET: secret,
       JWT_EXPIRES_IN: expiresIn,
       GOOGLE_CLIENT_SECRET: 'unit-test',
     };
@@ -23,7 +27,7 @@ describe('AuthenticationConf JWT_EXPIRES_IN', () => {
     } as unknown as ConfigService);
   };
 
-  it.each(['1s', '15m', '1h', '60 minutes', '3600000'])(
+  it.each(['1s', '15m', '1h', '60 minutes'])(
     'accepts %j without a warning',
     (value) => {
       expect(load(value).jwt_expire_in).toBe(value);
@@ -42,6 +46,26 @@ describe('AuthenticationConf JWT_EXPIRES_IN', () => {
     },
   );
 
+  it.each([
+    ['3600', 3],
+    ['3600000', 3600],
+  ])('warns that %j has no unit and means %i seconds', (value, seconds) => {
+    expect(load(value).jwt_expire_in).toBe(value);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(`read as milliseconds (${seconds} seconds)`),
+    );
+  });
+
+  it('names the real cause when the secret cannot sign', () => {
+    const { privateKey } = generateKeyPairSync('ec', {
+      namedCurve: 'P-256',
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+    expect(() => load('15m', privateKey)).toThrow('must be a symmetric key');
+  });
+
   it.each([undefined, ''])('rejects a missing value (%j)', (value) => {
     expect(() => load(value)).toThrow('JWT_EXPIRES_IN is not set');
   });
@@ -49,7 +73,9 @@ describe('AuthenticationConf JWT_EXPIRES_IN', () => {
   it.each(['soon', '1 fortnight', '15m ', ' ', '1h30m'])(
     'rejects %j, which jsonwebtoken cannot parse',
     (value) => {
-      expect(() => load(value)).toThrow('JWT_EXPIRES_IN must be a time span');
+      expect(() => load(value)).toThrow(
+        'JWT_EXPIRES_IN, which must be a time span',
+      );
     },
   );
 
