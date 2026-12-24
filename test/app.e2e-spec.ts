@@ -6,6 +6,10 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { LoginResponse } from '../src/auth/entities';
 import { createCorsOptions } from '../src/cors-options';
+import {
+  hashRefreshToken,
+  REFRESH_TOKEN_REUSE_GRACE_MS,
+} from '../src/auth/refresh-token';
 import { PrismaService } from '../src/data-access';
 import { installMiddleware } from '../src/install-middleware';
 
@@ -131,6 +135,131 @@ describe('Auth service (e2e)', () => {
       .expect(200);
     await http().post('/logout').set('Cookie', cookies(current)).expect(200);
     await http().post('/refresh').set('Cookie', cookies(current)).expect(401);
+  });
+
+  describe('refresh token sessions', () => {
+    const refresh = (session: {
+      access_token: string;
+      refresh_token: string;
+    }) => http().post('/refresh').set('Cookie', cookies(session));
+    const claimsOf = (accessToken: string) =>
+      JSON.parse(
+        Buffer.from(accessToken.split('.')[1], 'base64url').toString(),
+      ) as { id: number; roles: string[] };
+    const readUser = (session: LoginResponse) =>
+      http()
+        .get(`/user/${claimsOf(session.access_token).id}`)
+        .auth(session.access_token, { type: 'bearer' });
+    const tokenRow = (token: string) =>
+      prisma.refresh_token.findUnique({
+        where: { tokenHash: hashRefreshToken(token) },
+      });
+
+    it('replaces the token on every refresh, and accepts simultaneous ones', async () => {
+      const { session } = await signup();
+
+      const responses = await Promise.all(
+        [1, 2, 3].map(() => refresh(session)),
+      );
+
+      expect(responses.map(({ status }) => status)).toEqual([200, 200, 200]);
+      const tokens = responses.map(
+        ({ body }) => (body as LoginResponse).refresh_token,
+      );
+      expect(new Set([session.refresh_token, ...tokens]).size).toBe(4);
+      expect(await tokenRow(session.refresh_token)).toMatchObject({
+        usedAt: expect.any(Date) as unknown,
+      });
+    });
+
+    it('ends the whole session when a used token comes back later', async () => {
+      const { username, password, session } = await signup();
+      const login = await http().post('/login').send({ username, password });
+      const otherDevice = login.body as LoginResponse;
+      const refreshed = await refresh(session).expect(200);
+      const current = refreshed.body as LoginResponse;
+      await prisma.refresh_token.update({
+        where: { tokenHash: hashRefreshToken(session.refresh_token) },
+        data: {
+          usedAt: new Date(Date.now() - REFRESH_TOKEN_REUSE_GRACE_MS - 1000),
+        },
+      });
+
+      await refresh(session).expect(401);
+
+      await refresh(current).expect(401);
+      // The thief may hold the access token too
+      await readUser(current).expect(401);
+      expect(await tokenRow(session.refresh_token)).toBeNull();
+      await refresh(otherDevice).expect(200);
+    });
+
+    it('rejects an expired token', async () => {
+      const { session } = await signup();
+      await prisma.refresh_token.update({
+        where: { tokenHash: hashRefreshToken(session.refresh_token) },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+
+      await refresh(session).expect(401);
+    });
+
+    it('logs out one device only', async () => {
+      const { username, password, session } = await signup();
+      const login = await http().post('/login').send({ username, password });
+
+      await http().post('/logout').set('Cookie', cookies(session)).expect(200);
+
+      await refresh(session).expect(401);
+      // The other device needs a new access token, which its own session still gives it
+      const other = await refresh(login.body as LoginResponse).expect(200);
+      await readUser(other.body as LoginResponse).expect(200);
+    });
+
+    it('lets no refresh survive a simultaneous logout', async () => {
+      const { session } = await signup();
+
+      const [refreshed, loggedOut] = await Promise.all([
+        refresh(session),
+        http().post('/logout').set('Cookie', cookies(session)),
+      ]);
+
+      expect(loggedOut.status).toBe(200);
+      expect([200, 401]).toContain(refreshed.status);
+      expect(
+        await prisma.refresh_session.count({
+          where: { userId: BigInt(session.user.id) },
+        }),
+      ).toBe(0);
+    });
+
+    it('takes the roles from the database, not from the old token', async () => {
+      const { session } = await signup();
+      expect(claimsOf(session.access_token).roles).toEqual(['Account Owner']);
+      await prisma.user_role.deleteMany({
+        where: { userId: BigInt(session.user.id) },
+      });
+
+      const refreshed = await refresh(session).expect(200);
+      const current = refreshed.body as LoginResponse;
+
+      expect(claimsOf(current.access_token).roles).toEqual([]);
+    });
+
+    it('does not bring the session back when a blocked user is unblocked', async () => {
+      const { session } = await signup();
+      const setBlocked = (isBlocked: boolean) =>
+        prisma.user.update({
+          where: { id: BigInt(session.user.id) },
+          data: { isBlocked },
+        });
+
+      await setBlocked(true);
+      await refresh(session).expect(401);
+      await setBlocked(false);
+
+      await refresh(session).expect(401);
+    });
   });
 
   it('revokes the access tokens of a user who logs out', async () => {

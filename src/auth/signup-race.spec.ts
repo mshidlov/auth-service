@@ -92,7 +92,7 @@ describe('signup when the insert violates a unique constraint', () => {
   });
 
   it.each([
-    ['another constraint', violation('refresh_token_token_key')],
+    ['another constraint', violation('refresh_token_tokenHash_key')],
     ['another code', violation('user_username_key', 'P2003')],
     ['an unknown error', new Error('connection lost')],
   ])('rethrows %s', async (_name, error) => {

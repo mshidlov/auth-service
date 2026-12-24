@@ -4,6 +4,7 @@ import {
   account,
   password,
   permission,
+  refresh_session,
   refresh_token,
   role,
   role_permission,
@@ -13,10 +14,27 @@ import {
   privilege,
   single_sign_on_origin,
 } from '../generated/prisma/client';
-import { randomBytes } from 'crypto';
 import { PasswordHash } from './auth.util';
+import {
+  generateRefreshToken,
+  hashRefreshToken,
+  REFRESH_TOKEN_REUSE_GRACE_MS,
+  refreshTokenExpiry,
+} from './refresh-token';
 
 type transaction = Prisma.TransactionClient;
+
+/** The plain token, which only the client keeps. */
+export interface IssuedRefreshToken {
+  token: string;
+}
+
+export type RefreshTokenRotation =
+  | ({ outcome: 'rotated' } & IssuedRefreshToken)
+  /** The token was replaced before, so someone else may have it: the caller must revoke the session. */
+  | { outcome: 'reused' }
+  /** A logout came first. */
+  | { outcome: 'ended' };
 
 /** `meta.modelName` is no help here: it is `user` for every row of the nested create. */
 function isUsernameTaken(error: unknown): boolean {
@@ -46,10 +64,8 @@ export class AuthenticationRepository {
     pepperVersion: string,
     _email?: string,
   ): Promise<{
-    user: user & {
-      account: account;
-      refreshToken: refresh_token;
-    };
+    user: user & { account: account };
+    refreshToken: IssuedRefreshToken;
     permissions: permission[];
     userRole: user_role & { role: role };
   }> {
@@ -72,6 +88,7 @@ export class AuthenticationRepository {
         );
         return {
           user,
+          refreshToken: await this.createSession(prisma, user.id),
           permissions,
           userRole,
         };
@@ -134,7 +151,6 @@ export class AuthenticationRepository {
   ): Promise<
     user & {
       account: account;
-      refreshToken: refresh_token;
     }
   > {
     return prisma.user.create({
@@ -142,11 +158,6 @@ export class AuthenticationRepository {
         username: username,
         account: {
           create: {},
-        },
-        refreshToken: {
-          create: {
-            token: this.generateRefreshToken(),
-          },
         },
         password: {
           create: {
@@ -159,7 +170,6 @@ export class AuthenticationRepository {
       },
       include: {
         account: true,
-        refreshToken: true,
       },
     });
   }
@@ -203,69 +213,121 @@ export class AuthenticationRepository {
     });
   }
 
-  /** Also revokes every access token issued to the user so far. */
-  async deleteRefreshToken(
-    userId: number,
-    refresh_token: string,
-  ): Promise<refresh_token> {
-    this.assertTokenIsString(refresh_token);
-    return this.prismaService.$transaction(async (connection) => {
-      const found = await connection.refresh_token.findFirst({
-        where: {
-          userId,
-          token: { equals: refresh_token },
-        },
+  /** Starts a session next to the ones the user has on other devices. */
+  async startSession(userId: bigint): Promise<IssuedRefreshToken> {
+    const expired = await this.prismaService.refresh_session.findMany({
+      where: { userId, expiresAt: { lte: new Date() } },
+      select: { id: true },
+    });
+    if (expired.length > 0) {
+      // By id: a range on userId would also lock the live sessions, and can deadlock with a logout
+      await this.prismaService.refresh_session.deleteMany({
+        where: { id: { in: expired.map(({ id }) => id) } },
       });
-      if (!found) {
-        throw new UnauthorizedException(
-          'Refresh token does not exist or token mismatch',
-        );
-      }
+    }
+    return this.createSession(this.prismaService, userId);
+  }
 
-      const deleted = await connection.refresh_token.delete({
-        where: {
-          id: found.id,
+  private async createSession(
+    prisma: transaction,
+    userId: bigint,
+  ): Promise<IssuedRefreshToken> {
+    const token = generateRefreshToken();
+    const expiresAt = refreshTokenExpiry();
+    await prisma.refresh_session.create({
+      data: {
+        user: { connect: { id: userId } },
+        expiresAt,
+        refreshTokens: {
+          create: { tokenHash: hashRefreshToken(token), expiresAt },
         },
-      });
-      await connection.user.updateMany({
-        where: { id: found.userId, isDeleted: false },
+      },
+    });
+    return { token };
+  }
+
+  /** Ends the session the token belongs to, also when the token was used or has expired. */
+  async endSession(userId: number, token: string): Promise<void> {
+    this.assertTokenIsString(token);
+    const found = await this.prismaService.refresh_token.findFirst({
+      where: {
+        tokenHash: hashRefreshToken(token),
+        session: { userId: BigInt(userId) },
+      },
+    });
+    if (!found) {
+      throw new UnauthorizedException(
+        'Refresh token does not exist or token mismatch',
+      );
+    }
+    await this.revokeSession(BigInt(userId), found.sessionId);
+  }
+
+  /**
+   * Ends one session, and revokes every access token issued to the user so far. Other
+   * sessions of the user get a new access token with their next refresh.
+   * Everything that locks these rows does so in the order user, session, tokens.
+   */
+  async revokeSession(userId: bigint, sessionId: bigint): Promise<void> {
+    await this.prismaService.$transaction(async (prisma) => {
+      await prisma.user.updateMany({
+        where: { id: userId, isDeleted: false },
         data: { tokenVersion: { increment: 1 } },
       });
-      return deleted;
+      await prisma.refresh_session.deleteMany({ where: { id: sessionId } });
     });
   }
 
-  async getOrCreateUserRefreshToken(id: bigint): Promise<refresh_token> {
-    try {
-      return await this.prismaService.refresh_token.upsert({
-        where: { userId: id },
-        update: {},
-        create: {
-          token: this.generateRefreshToken(),
-          user: {
-            connect: { id },
-          },
-        },
-      });
-    } catch (error) {
-      // On MySQL the upsert is a SELECT and an INSERT, so a concurrent login can store the token in between
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        const existing = await this.prismaService.refresh_token.findUnique({
-          where: { userId: id },
+  /**
+   * Replaces a token returned by getRefreshToken. The first statement locks the session
+   * row, which makes concurrent refreshes and logouts of one session wait for each other;
+   * READ COMMITTED then shows what they did.
+   */
+  async rotateRefreshToken({
+    id,
+    sessionId,
+  }: Pick<refresh_token, 'id' | 'sessionId'>): Promise<RefreshTokenRotation> {
+    return this.prismaService.$transaction(
+      async (prisma) => {
+        const expiresAt = refreshTokenExpiry();
+        const { count } = await prisma.refresh_session.updateMany({
+          where: { id: sessionId },
+          data: { expiresAt },
         });
-        if (existing) {
-          return existing;
+        const current =
+          count > 0 &&
+          (await prisma.refresh_token.findUnique({ where: { id } }));
+        if (!current) {
+          return { outcome: 'ended' };
         }
-      }
-      throw error;
-    }
-  }
-
-  private generateRefreshToken() {
-    return randomBytes(32).toString('hex');
+        const now = Date.now();
+        if (
+          current.usedAt &&
+          now - current.usedAt.getTime() > REFRESH_TOKEN_REUSE_GRACE_MS
+        ) {
+          return { outcome: 'reused' };
+        }
+        if (!current.usedAt) {
+          await prisma.refresh_token.update({
+            where: { id },
+            data: { usedAt: new Date(now) },
+          });
+        }
+        await prisma.refresh_token.deleteMany({
+          where: { sessionId, expiresAt: { lte: new Date(now) } },
+        });
+        const token = generateRefreshToken();
+        await prisma.refresh_token.create({
+          data: {
+            session: { connect: { id: sessionId } },
+            tokenHash: hashRefreshToken(token),
+            expiresAt,
+          },
+        });
+        return { outcome: 'rotated', token };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
   }
 
   async getUserRolePermissions(
@@ -333,26 +395,28 @@ export class AuthenticationRepository {
     }
   }
 
+  /**
+   * Finds an unexpired token of this user, also one that was used before. Prisma reads
+   * the token, the session and the user in separate queries, so a logout can come in
+   * between: then the session is null here, or rotateRefreshToken finds it gone.
+   */
   async getRefreshToken(
     userId: number,
     token: string,
-  ): Promise<(refresh_token & { user: user }) | null> {
+  ): Promise<
+    (refresh_token & { session: refresh_session & { user: user } }) | null
+  > {
     this.assertTokenIsString(token);
-    // Prisma reads the token and its user in two queries. One snapshot for both keeps
-    // a concurrent logout from pairing the deleted token with the new tokenVersion.
-    return this.prismaService.$transaction(
-      (connection) =>
-        connection.refresh_token.findFirst({
-          where: {
-            userId: BigInt(userId),
-            token: { equals: token },
-          },
-          include: {
-            user: true,
-          },
-        }),
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
-    );
+    return this.prismaService.refresh_token.findFirst({
+      where: {
+        tokenHash: hashRefreshToken(token),
+        expiresAt: { gt: new Date() },
+        session: { userId: BigInt(userId) },
+      },
+      include: {
+        session: { include: { user: true } },
+      },
+    });
   }
 
   async getUserByProviderId(
@@ -386,10 +450,8 @@ export class AuthenticationRepository {
     firstName: string,
     lastName: string,
   ): Promise<{
-    user: user & {
-      account: account;
-      refreshToken: refresh_token;
-    };
+    user: user & { account: account };
+    refreshToken: IssuedRefreshToken;
     permissions: permission[];
     userRole: user_role & { role: role };
   }> {
@@ -402,11 +464,6 @@ export class AuthenticationRepository {
           isVerified: true,
           account: {
             create: {},
-          },
-          refreshToken: {
-            create: {
-              token: this.generateRefreshToken(),
-            },
           },
           user_email: {
             create: {
@@ -424,7 +481,6 @@ export class AuthenticationRepository {
         },
         include: {
           account: true,
-          refreshToken: true,
           third_party_auth: true,
         },
       });
@@ -437,6 +493,7 @@ export class AuthenticationRepository {
       );
       return {
         user,
+        refreshToken: await this.createSession(prisma, user.id),
         permissions,
         userRole,
       };
