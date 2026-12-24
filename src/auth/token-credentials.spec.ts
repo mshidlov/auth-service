@@ -9,6 +9,7 @@ import { AuthenticationController } from './authentication.controller';
 import { AuthenticationRepository } from './authentication.repository';
 import { AuthenticationService } from './authentication.service';
 import { AuthUtils } from './auth.util';
+import { hashRefreshToken } from './refresh-token';
 import { TokenPurpose } from './token-purpose';
 import { TokenService } from './token.service';
 
@@ -16,21 +17,34 @@ const USER_ID = 7;
 const REFRESH_TOKEN = 'stored-refresh-token';
 
 describe('token credentials', () => {
-  const row = { id: 1n, userId: BigInt(USER_ID), token: REFRESH_TOKEN };
-  type Where = { userId: unknown; token?: string | { equals?: unknown } };
-  // Like Prisma, does not compare a filter that is not a plain value
+  const row = {
+    id: 1n,
+    sessionId: 2n,
+    tokenHash: hashRefreshToken(REFRESH_TOKEN),
+    session: { user: { id: BigInt(USER_ID), accountId: 10n } },
+  };
+  type Where = { tokenHash: string; session: { userId: bigint } };
   const findFirst = jest.fn(async ({ where }: { where: Where }) => {
-    const token =
-      typeof where.token === 'object'
-        ? (where.token.equals ?? where.token)
-        : where.token;
-    return where.userId == row.userId &&
-      (typeof token !== 'string' || token === row.token)
+    return where.session.userId === row.session.user.id &&
+      where.tokenHash === row.tokenHash
       ? row
       : null;
   });
-  const deleteRow = jest.fn(async () => row);
-  const refresh_token = { findFirst, delete: deleteRow };
+  const deleteSession = jest.fn(async () => ({ count: 1 }));
+  const client = {
+    user: { findUnique: async () => ({ userRole: [] }) },
+    refresh_token: {
+      findFirst,
+      findUnique: async () => ({ ...row, usedAt: null }),
+      update: jest.fn(),
+      create: jest.fn(),
+      deleteMany: jest.fn(),
+    },
+    refresh_session: {
+      updateMany: async () => ({ count: 1 }),
+      deleteMany: deleteSession,
+    },
+  };
   let app: INestApplication<App>;
   let accessToken: string;
 
@@ -59,9 +73,8 @@ describe('token credentials', () => {
         {
           provide: PrismaService,
           useValue: {
-            refresh_token,
-            $transaction: (run: (connection: object) => unknown) =>
-              run({ refresh_token }),
+            ...client,
+            $transaction: (run: (connection: object) => unknown) => run(client),
           },
         },
       ],
@@ -113,7 +126,11 @@ describe('token credentials', () => {
         '/refresh',
         cookies(accessToken, REFRESH_TOKEN),
       ).expect(200);
-      expect(res.body).toMatchObject({ refresh_token: REFRESH_TOKEN });
+      const { refresh_token } = res.body as { refresh_token: string };
+      expect(refresh_token).toMatch(/^[0-9a-f]{64}$/);
+      expect(String(res.get('Set-Cookie'))).toContain(
+        `__Host-refresh_token=${refresh_token};`,
+      );
       const setCookies = res.get('Set-Cookie');
       expect(setCookies).toHaveLength(2);
       for (const cookie of setCookies) {
@@ -154,7 +171,7 @@ describe('token credentials', () => {
           expect(res.headers['set-cookie']).toBeUndefined();
         }
         expect(findFirst).not.toHaveBeenCalled();
-        expect(deleteRow).not.toHaveBeenCalled();
+        expect(deleteSession).not.toHaveBeenCalled();
       },
     );
 
@@ -168,7 +185,9 @@ describe('token credentials', () => {
           `__Host-${name}=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax`,
         );
       }
-      expect(deleteRow).toHaveBeenCalledWith({ where: { id: row.id } });
+      expect(deleteSession).toHaveBeenCalledWith({
+        where: { id: row.sessionId },
+      });
     });
 
     it.each(['/logout', `/logout/${USER_ID}`, '/refresh'])(
@@ -187,7 +206,7 @@ describe('token credentials', () => {
       expect(String(res.headers['set-cookie'])).toMatch(
         /__Host-access_token=;.*__Host-refresh_token=;/,
       );
-      expect(deleteRow).not.toHaveBeenCalled();
+      expect(deleteSession).not.toHaveBeenCalled();
     });
   });
 
@@ -201,12 +220,12 @@ describe('token credentials', () => {
 
       for (const call of [
         async () => repository.getRefreshToken(USER_ID, token),
-        async () => repository.deleteRefreshToken(USER_ID, token),
+        async () => repository.endSession(USER_ID, token),
       ]) {
         await expect(call()).rejects.toMatchObject({ status: 401 });
       }
       expect(findFirst).not.toHaveBeenCalled();
-      expect(deleteRow).not.toHaveBeenCalled();
+      expect(deleteSession).not.toHaveBeenCalled();
     });
   });
 });

@@ -28,20 +28,21 @@ describe('security event logging', () => {
     username: USERNAME,
     password: {},
     account: { name: '' },
-    refreshToken: { token: REFRESH_TOKEN },
   };
   const created = {
     user: { ...user, id: 8n },
+    refreshToken: { token: REFRESH_TOKEN },
     userRole: { role: { name: 'Account Owner' } },
     permissions: [],
   };
   const repository = {
     getUserByUsername: jest.fn(),
     createUserAccount: jest.fn(),
-    getOrCreateUserRefreshToken: jest.fn(),
+    startSession: jest.fn(),
     getUserRolesAndPermissions: jest.fn(),
     getRefreshToken: jest.fn(),
-    deleteRefreshToken: jest.fn(),
+    endSession: jest.fn(),
+    rotateRefreshToken: jest.fn(),
     getUserByProviderId: jest.fn(),
     createSsoUserAccount: jest.fn(),
     isEmailExist: jest.fn(),
@@ -161,13 +162,20 @@ describe('security event logging', () => {
     repository.createUserAccount.mockResolvedValue(created);
     repository.createSsoUserAccount.mockResolvedValue(created);
     repository.getUserByProviderId.mockResolvedValue(user);
-    repository.getOrCreateUserRefreshToken.mockResolvedValue(user.refreshToken);
+    repository.startSession.mockResolvedValue({ token: REFRESH_TOKEN });
     repository.getUserRolesAndPermissions.mockResolvedValue({
       roles: [],
       permissions: [],
     });
-    repository.getRefreshToken.mockResolvedValue({ userId: 7n });
-    repository.deleteRefreshToken.mockResolvedValue({});
+    repository.getRefreshToken.mockResolvedValue({
+      sessionId: 2n,
+      session: { user },
+    });
+    repository.rotateRefreshToken.mockResolvedValue({
+      outcome: 'rotated',
+      token: REFRESH_TOKEN,
+    });
+    repository.endSession.mockResolvedValue({});
     profile = { id: 'google-id', email: EMAIL, verified: true };
   });
 
@@ -245,6 +253,14 @@ describe('security event logging', () => {
       expectEvent(res, 'Refresh failed', 7);
     });
 
+    it('warns about a refresh token that was used before', async () => {
+      repository.rotateRefreshToken.mockResolvedValue({ outcome: 'reused' });
+
+      const res = await post('/refresh', accessToken).expect(401);
+
+      expectEvent(res, 'A used refresh token was presented again', 7);
+    });
+
     it.each([undefined, 'forged'])(
       'logs an access token that is %s',
       async (token) => {
@@ -263,9 +279,7 @@ describe('security event logging', () => {
     });
 
     it('logs a rejected refresh token', async () => {
-      repository.deleteRefreshToken.mockRejectedValue(
-        new UnauthorizedException(),
-      );
+      repository.endSession.mockRejectedValue(new UnauthorizedException());
 
       const res = await post('/logout', accessToken).expect(401);
 

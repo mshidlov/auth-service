@@ -39,6 +39,10 @@ export class PasswordRepository {
           },
         });
       }
+      // Whoever knew the old password must not stay signed in
+      await connection.refresh_session.deleteMany({
+        where: { userId: BigInt(userId) },
+      });
       return connection.password.create({
         data: {
           salt,

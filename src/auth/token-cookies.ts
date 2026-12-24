@@ -1,4 +1,5 @@
 import type { CookieOptions, Request, Response } from 'express';
+import { REFRESH_TOKEN_LIFETIME_MS } from './refresh-token';
 
 // The __Host- prefix stops sibling subdomains from planting their own cookies
 export const ACCESS_TOKEN_COOKIE = '__Host-access_token';
@@ -14,7 +15,7 @@ const COOKIE_OPTIONS: CookieOptions = {
  * Every refresh starts this period again. Both cookies share it, because a
  * refresh needs the old access token as well, also after that one expired.
  */
-const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_AGE_MS = REFRESH_TOKEN_LIFETIME_MS;
 
 export interface TokenPair {
   access_token: string;

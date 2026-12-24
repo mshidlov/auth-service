@@ -2,6 +2,7 @@ import { sign as signJwt } from 'jsonwebtoken';
 import { AuthenticationConf } from './authentication.conf';
 import { AuthenticationRepository } from './authentication.repository';
 import { AuthenticationService } from './authentication.service';
+import { REFRESH_TOKEN_LIFETIME_MS } from './refresh-token';
 import { TOKEN_ISSUER, TokenPurpose } from './token-purpose';
 import { TokenService } from './token.service';
 
@@ -69,11 +70,15 @@ describe('TokenService', () => {
   });
 
   describe('refresh and logout', () => {
-    const getRefreshToken = jest.fn(async () => ({ userId: 7n }));
-    const deleteRefreshToken = jest.fn();
+    const getRefreshToken = jest.fn(async () => ({
+      session: { user: { id: 7n, accountId: BigInt(claims.account) } },
+    }));
+    const endSession = jest.fn();
     const authentication = new AuthenticationService(null, service, {
       getRefreshToken,
-      deleteRefreshToken,
+      endSession,
+      getUserRolesAndPermissions: async () => ({ roles: [], permissions: [] }),
+      rotateRefreshToken: async () => ({ outcome: 'rotated', token: 'new' }),
     } as unknown as AuthenticationRepository);
     const refresh = (access_token: string) =>
       authentication.refresh({ cookies: { access_token, refresh_token: 'r' } });
@@ -89,7 +94,23 @@ describe('TokenService', () => {
 
       await expect(
         service.verify(access_token, TokenPurpose.ACCESS),
-      ).resolves.toMatchObject({ payload: claims });
+      ).resolves.toMatchObject({ payload: { id: 7 } });
+    });
+
+    it('refresh rejects an access token older than the refresh token lifetime', async () => {
+      const signedAgo = (ms: number): string =>
+        signJwt(
+          { ...claims, iat: Math.floor((Date.now() - ms) / 1000) },
+          SECRET,
+          { issuer: TOKEN_ISSUER, audience: TokenPurpose.ACCESS },
+        );
+
+      await expect(
+        refresh(signedAgo(REFRESH_TOKEN_LIFETIME_MS - 60_000)),
+      ).resolves.toBeDefined();
+      await expect(
+        refresh(signedAgo(REFRESH_TOKEN_LIFETIME_MS + 60_000)),
+      ).rejects.toMatchObject({ status: 401 });
     });
 
     it.each([
@@ -111,7 +132,7 @@ describe('TokenService', () => {
         status: 401,
       });
       expect(getRefreshToken).not.toHaveBeenCalled();
-      expect(deleteRefreshToken).not.toHaveBeenCalled();
+      expect(endSession).not.toHaveBeenCalled();
     });
   });
 });

@@ -18,11 +18,14 @@ import { TokenPurpose } from './token-purpose';
 import { parseAccessTokenPayload } from './access-token-payload';
 import { describeError } from '../logging/describe-error';
 import { setRequestUser } from '../logging/request-context';
-import { AuthenticationRepository } from './authentication.repository';
+import {
+  AuthenticationRepository,
+  IssuedRefreshToken,
+} from './authentication.repository';
+import { REFRESH_TOKEN_LIFETIME_MS } from './refresh-token';
 import type {
   password,
   permission,
-  refresh_token,
   privilege,
   user,
   account,
@@ -69,8 +72,9 @@ export class AuthenticationService {
 
     await this.upgradePasswordHash(user.password, loginRequest.password);
 
-    const refreshToken =
-      await this.authenticationRepository.getOrCreateUserRefreshToken(user.id);
+    const refreshToken = await this.authenticationRepository.startSession(
+      user.id,
+    );
     const permissionsAndRoles =
       await this.authenticationRepository.getUserRolesAndPermissions(user.id);
     const JWT: string = await this.tokenService.sign(
@@ -160,7 +164,7 @@ export class AuthenticationService {
     const { salt, hash, iterations, pepperVersion } =
       await this.authUtils.hashPassword(password);
 
-    const { user, userRole, permissions } =
+    const { user, refreshToken, userRole, permissions } =
       await this.authenticationRepository.createUserAccount(
         username,
         salt,
@@ -171,14 +175,14 @@ export class AuthenticationService {
       );
 
     this.logger.log(`Created user with id ${user.id}`);
-    return this.loginNewUser(user, [userRole], permissions);
+    return this.loginNewUser(user, refreshToken, [userRole], permissions);
   }
 
   /** Ends the session of the token's own user, and returns that user's id. */
   async logout(access_token: string, refresh_token: string): Promise<number> {
     const { id } = await this.tokenPayload(access_token);
     try {
-      await this.authenticationRepository.deleteRefreshToken(id, refresh_token);
+      await this.authenticationRepository.endSession(id, refresh_token);
       return id;
     } catch (error) {
       this.logger.error(`User ${id} failed logout`, describeError(error));
@@ -186,10 +190,17 @@ export class AuthenticationService {
     }
   }
 
-  private async tokenPayload(jwt: string): Promise<JwtPayloadDto> {
+  private async tokenPayload(
+    jwt: string,
+    maxAge?: number,
+  ): Promise<JwtPayloadDto> {
     let decoded: Jwt;
     try {
-      decoded = await this.tokenService.decode(jwt, TokenPurpose.ACCESS);
+      decoded = await this.tokenService.decode(
+        jwt,
+        TokenPurpose.ACCESS,
+        maxAge,
+      );
     } catch {
       throw new UnauthorizedException('Invalid token provided.');
     }
@@ -227,35 +238,48 @@ export class AuthenticationService {
       this.extractJwtTokenFromHeader(param?.headers?.access_token);
     const refresh_token =
       param?.cookies?.refresh_token || param?.headers?.refresh_token;
-    const tokenPayLoad: JwtPayloadDto = await this.tokenPayload(access_token);
-    const refreshToken = await this.authenticationRepository.getRefreshToken(
-      tokenPayLoad.id,
+    // Issued together with a refresh token, so it cannot be of use for longer than that one
+    const { id } = await this.tokenPayload(
+      access_token,
+      REFRESH_TOKEN_LIFETIME_MS / 1000,
+    );
+    const current = await this.authenticationRepository.getRefreshToken(
+      id,
       refresh_token,
     );
-    if (
-      !refreshToken ||
-      refreshToken.userId !== BigInt(tokenPayLoad.id) ||
-      (this.configurations.emails.verificationIsRequired &&
-        refreshToken.user?.isVerified) ||
-      refreshToken.user?.isDeleted ||
-      refreshToken.user?.isBlocked
-    ) {
+    if (!current) {
+      throw new UnauthorizedException('Invalid refresh token provided.');
+    }
+    const { user } = current.session;
+    if (user.isBlocked || user.isDeleted) {
+      // Otherwise the session would come back when the user is unblocked
+      await this.authenticationRepository.endSession(id, refresh_token);
+      throw new UnauthorizedException('Invalid refresh token provided.');
+    }
+    if (this.configurations.emails.verificationIsRequired && !user.isVerified) {
       throw new UnauthorizedException('Invalid refresh token provided.');
     }
 
-    // TODO: Security issue, sign new JWT with database values and not the ones from the old token
-    return {
-      access_token: await this.tokenService.sign(
-        {
-          id: tokenPayLoad.id,
-          account: tokenPayLoad.account,
-          roles: tokenPayLoad.roles,
-          permissions: tokenPayLoad.permissions,
-        },
-        TokenPurpose.ACCESS,
-      ),
-      refresh_token: refresh_token,
-    };
+    const { roles, permissions } =
+      await this.authenticationRepository.getUserRolesAndPermissions(user.id);
+    const newAccessToken = await this.signToken(
+      Number(user.id),
+      Number(user.accountId),
+      roles,
+      permissions,
+    );
+    // Last, so that a failure above does not use up the token
+    const rotation =
+      await this.authenticationRepository.rotateRefreshToken(current);
+    if (rotation.outcome !== 'rotated') {
+      if (rotation.outcome === 'reused') {
+        this.logger.warn(
+          `A used refresh token was presented again: ended session ${current.sessionId} of user ${id}`,
+        );
+      }
+      throw new UnauthorizedException('Invalid refresh token provided.');
+    }
+    return { access_token: newAccessToken, refresh_token: rotation.token };
   }
 
   private convertPermissionsToPermissionsDto(
@@ -281,12 +305,10 @@ export class AuthenticationService {
   private async signupSso(provider: 'GOOGLE', profile: SsoPayloadDto) {
     await this.ensureEmailIsUnique(profile.email);
 
-    const { user, userRole, permissions } = await this.createSsoUserAccount(
-      provider,
-      profile,
-    );
+    const { user, refreshToken, userRole, permissions } =
+      await this.createSsoUserAccount(provider, profile);
 
-    return this.loginNewUser(user, [userRole], permissions);
+    return this.loginNewUser(user, refreshToken, [userRole], permissions);
   }
 
   private async ensureEmailIsUnique(email: string) {
@@ -299,10 +321,8 @@ export class AuthenticationService {
     provider: 'GOOGLE',
     profile: SsoPayloadDto,
   ): Promise<{
-    user: user & {
-      account: account;
-      refreshToken: refresh_token;
-    };
+    user: user & { account: account };
+    refreshToken: IssuedRefreshToken;
     permissions: permission[];
     userRole: user_role & { role: role };
   }> {
@@ -336,8 +356,7 @@ export class AuthenticationService {
 
   private async loginSsoUser(ssoUser: user): Promise<LoginResponse> {
     const { id, accountId, username, firstName, lastName } = ssoUser;
-    const refreshToken =
-      await this.authenticationRepository.getOrCreateUserRefreshToken(id);
+    const refreshToken = await this.authenticationRepository.startSession(id);
     const permissionsAndRoles =
       await this.authenticationRepository.getUserRolesAndPermissions(id);
     const { roles, permissions } = permissionsAndRoles;
@@ -365,7 +384,8 @@ export class AuthenticationService {
   }
 
   private async loginNewUser(
-    user: user & { refreshToken: refresh_token; account: account },
+    user: user & { account: account },
+    refreshToken: IssuedRefreshToken,
     roles: (user_role & { role: role })[],
     permissions: permission[],
   ): Promise<LoginResponse> {
@@ -378,7 +398,7 @@ export class AuthenticationService {
         mappedRoles,
         permissions,
       ),
-      refresh_token: user.refreshToken.token,
+      refresh_token: refreshToken.token,
       user: {
         id: Number(user.id),
         account: {

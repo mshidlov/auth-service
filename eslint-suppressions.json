@@ -91,14 +91,8 @@
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
     },
-    "local/id-conversion": {
-      "count": 1
-    },
     "local/user-soft-delete": {
       "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/auth/authentication.service.ts": {
@@ -306,26 +300,6 @@
   "src/data-access/prisma.service.ts": {
     "no-console": {
       "count": 1
-    }
-  },
-  "src/data-access/user.repository.ts": {
-    "@typescript-eslint/naming-convention": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    },
-    "local/has-spec": {
-      "count": 1
-    },
-    "local/user-soft-delete": {
-      "count": 4
-    },
-    "max-lines-per-function": {
-      "count": 2
     }
   },
   "src/decorators/int-param.decorator.spec.ts": {
