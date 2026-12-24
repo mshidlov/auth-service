@@ -68,8 +68,8 @@ export class TokenService {
     );
   }
 
-  /** Verifies everything except the validity period. */
-  decode(token: string, purpose: TokenPurpose): Promise<Jwt> {
+  /** Verifies everything except the validity period. `maxAge` limits the time since signing, in seconds. */
+  decode(token: string, purpose: TokenPurpose, maxAge?: number): Promise<Jwt> {
     return new Promise((resolve, reject) => {
       jwt.verify(
         token,
@@ -78,6 +78,7 @@ export class TokenService {
           complete: true,
           ignoreExpiration: true,
           ignoreNotBefore: true,
+          maxAge,
           ...this.expectedClaims(purpose),
         },
         (error, decoded) => {

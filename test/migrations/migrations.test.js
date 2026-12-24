@@ -4,7 +4,7 @@
 // Unlike the app, the Prisma CLI and this file percent-decode the password in the URL.
 const assert = require('node:assert/strict');
 const { execFile } = require('node:child_process');
-const { randomBytes } = require('node:crypto');
+const { createHash, randomBytes } = require('node:crypto');
 const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
@@ -31,6 +31,9 @@ INSERT INTO password_history (id, userId, salt, saltIterations, password, update
   (3, 7, 'salt', 1234, 'hash', '2024-04-18 10:00:00.000');
 INSERT INTO permission (id, name, resource, privilege, updatedAt) VALUES
   (1, 'Read users', 'user', 'R', '2024-04-18 10:00:00.000');
+INSERT INTO refresh_token (id, userId, token, updatedAt) VALUES
+  (4, 7, 'token-of-7', '2024-04-18 10:00:00.000'),
+  (5, 8, 'token-of-8', '2024-04-18 10:00:00.000');
 `;
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -165,6 +168,23 @@ describe('prisma/migrations', () => {
            FROM ${database}.password_history`,
         ),
         [['3', '7', 'salt', '1234', 'hash', '1']],
+      );
+
+      // Signed-in users stay signed in, for as long as a new session lasts
+      const sha256 = (token) =>
+        createHash('sha256').update(token).digest('hex');
+      assert.deepEqual(
+        await select(
+          `SELECT s.userId, t.id, t.tokenHash, t.usedAt, t.expiresAt = s.expiresAt,
+                  ABS(TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(3) + INTERVAL 7 DAY, t.expiresAt)) < 10
+           FROM ${database}.refresh_token t
+           JOIN ${database}.refresh_session s ON s.id = t.sessionId
+           ORDER BY t.id`,
+        ),
+        [
+          ['7', '4', sha256('token-of-7'), 'null', '1', '1'],
+          ['8', '5', sha256('token-of-8'), 'null', '1', '1'],
+        ],
       );
 
       // Owners keep the permissions that existed before the migration, later ones are opt-in

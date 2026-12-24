@@ -190,7 +190,7 @@ describe('authentication logging', () => {
         }),
       } as any,
       {
-        deleteRefreshToken: async () => {
+        endSession: async () => {
           throw new UnauthorizedException('token mismatch');
         },
       } as any,
@@ -214,7 +214,7 @@ describe('authentication logging', () => {
         }),
       } as unknown as TokenService,
       {
-        deleteRefreshToken: async () => {
+        endSession: async () => {
           throw new Prisma.PrismaClientKnownRequestError(
             'Invalid findFirst() invocation: { token: "refresh-token-value" }',
             { code: 'P2010', clientVersion: '7' },

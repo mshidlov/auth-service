@@ -29,7 +29,7 @@ describe('password login', () => {
       { sign: async () => 'jwt' } as unknown as TokenService,
       {
         getUserByUsername: async () => user,
-        getOrCreateUserRefreshToken: async () => ({ token: 'refresh' }),
+        startSession: async () => ({ token: 'refresh' }),
         getUserRolesAndPermissions: async () => ({
           roles: [],
           permissions: [],
