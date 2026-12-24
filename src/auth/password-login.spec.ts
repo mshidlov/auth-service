@@ -145,7 +145,8 @@ describe('AuthenticationModule', () => {
   it('passes PASSWORD_PEPPER on to the hashing options', () => {
     jest.spyOn(Logger.prototype, 'log').mockImplementation();
     const conf = new AuthenticationConf({
-      get: (name: string) => `value of ${name}`.padEnd(32, '.'),
+      get: (name: string) =>
+        name === 'JWT_EXPIRES_IN' ? '15m' : `value of ${name}`.padEnd(32, '.'),
     } as any);
     const provider = Reflect.getMetadata(
       'providers',
