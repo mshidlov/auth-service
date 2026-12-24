@@ -2,7 +2,6 @@ import { UnauthorizedException } from '@nestjs/common';
 import { AuthenticationService } from './authentication.service';
 import { AuthenticationRepository } from './authentication.repository';
 import { AuthUtils } from './auth.util';
-import { PrismaService } from '../data-access';
 import { SsoPayloadDto } from './entities';
 import { TokenPurpose } from './token-purpose';
 import { TokenService } from './token.service';
@@ -23,7 +22,7 @@ describe('AuthenticationService', () => {
           tokenVersion: 3,
           password: {},
         }),
-        getOrCreateUserRefreshToken: async () => ({ token: 'refresh' }),
+        startSession: async () => ({ token: 'refresh' }),
         getUserRolesAndPermissions: async () => ({
           roles: ['Account Owner'],
           permissions: [
@@ -52,54 +51,6 @@ describe('AuthenticationService', () => {
     );
   });
 
-  describe('SSO login of an existing user', () => {
-    const profile = {
-      id: 'google-id',
-      email: 'user@gmail.test',
-      username: 'user@gmail.test',
-      firstName: 'First',
-      lastName: 'Last',
-      verified: true,
-    };
-    // The user's refresh_token row, null when there is none
-    let row: { token: string } | null;
-    const service = new AuthenticationService(
-      {} as AuthUtils,
-      { sign: async () => 'jwt' } as unknown as TokenService,
-      new AuthenticationRepository({
-        user: {
-          findFirst: async () => ({
-            id: 1n,
-            accountId: 10n,
-            refreshToken: row,
-          }),
-          findUnique: async () => ({ userRole: [] }),
-        },
-        refresh_token: {
-          upsert: async ({ create }: { create: { token: string } }) =>
-            (row ??= { token: create.token }),
-        },
-      } as unknown as PrismaService),
-    );
-
-    it('reuses the existing refresh token', async () => {
-      row = { token: 'existing' };
-
-      const { refresh_token } = await service.sso('GOOGLE', profile);
-
-      expect(refresh_token).toBe('existing');
-    });
-
-    it('creates a refresh token after logout deleted it', async () => {
-      row = null;
-
-      const { refresh_token } = await service.sso('GOOGLE', profile);
-
-      expect(refresh_token).toMatch(/^[0-9a-f]{64}$/);
-      expect(row).toEqual({ token: refresh_token });
-    });
-  });
-
   describe('sso', () => {
     const profile = {
       id: 'google-id',
@@ -110,7 +61,7 @@ describe('AuthenticationService', () => {
     const repository = {
       getUserByProviderId: jest.fn(),
       getUserRolesAndPermissions: jest.fn(),
-      getOrCreateUserRefreshToken: jest.fn(),
+      startSession: jest.fn(),
       isVerifiedEmailTaken: jest.fn(),
       createSsoUserAccount: jest.fn(),
     };
@@ -124,14 +75,13 @@ describe('AuthenticationService', () => {
       accountId: 10n,
       isBlocked: false,
       isDeleted: false,
-      refreshToken: { token: 'refresh' },
       ...status,
     });
 
     beforeEach(() => {
       jest.resetAllMocks();
       sign.mockResolvedValue('jwt');
-      repository.getOrCreateUserRefreshToken.mockResolvedValue({
+      repository.startSession.mockResolvedValue({
         token: 'refresh',
       });
       repository.getUserRolesAndPermissions.mockResolvedValue({
@@ -151,7 +101,7 @@ describe('AuthenticationService', () => {
       );
 
       expect(sign).not.toHaveBeenCalled();
-      expect(repository.getOrCreateUserRefreshToken).not.toHaveBeenCalled();
+      expect(repository.startSession).not.toHaveBeenCalled();
       expect(repository.isVerifiedEmailTaken).not.toHaveBeenCalled();
       expect(repository.createSsoUserAccount).not.toHaveBeenCalled();
     });
@@ -164,6 +114,126 @@ describe('AuthenticationService', () => {
         refresh_token: 'refresh',
         user: { id: 1 },
       });
+    });
+  });
+
+  describe('refresh', () => {
+    const decode = jest.fn();
+    const sign = jest.fn();
+    const repository = {
+      getRefreshToken: jest.fn(),
+      getUserRolesAndPermissions: jest.fn(),
+      rotateRefreshToken: jest.fn(),
+      revokeSession: jest.fn(),
+    };
+    const service = new AuthenticationService(
+      {} as AuthUtils,
+      { decode, sign } as unknown as TokenService,
+      repository as unknown as AuthenticationRepository,
+    );
+    const refresh = (): Promise<unknown> =>
+      service.refresh({
+        cookies: { access_token: 'old-jwt', refresh_token: 'old' },
+      });
+    const stored = (status: object = {}): object => ({
+      id: 3n,
+      sessionId: 2n,
+      session: { user: { id: 1n, accountId: 10n, tokenVersion: 5, ...status } },
+    });
+
+    beforeEach(() => {
+      jest.resetAllMocks();
+      decode.mockResolvedValue({
+        payload: {
+          id: 1,
+          account: 99,
+          roles: ['Account Owner'],
+          permissions: [{ r: 'user', p: ['D'] }],
+        },
+      });
+      sign.mockResolvedValue('new-jwt');
+      repository.getRefreshToken.mockResolvedValue(stored());
+      repository.getUserRolesAndPermissions.mockResolvedValue({
+        roles: ['Reader'],
+        permissions: [{ resource: 'user', privilege: 'R' }],
+      });
+      repository.rotateRefreshToken.mockResolvedValue({
+        outcome: 'rotated',
+        token: 'new',
+      });
+    });
+
+    it('returns a new pair, with claims from the database', async () => {
+      await expect(refresh()).resolves.toEqual({
+        access_token: 'new-jwt',
+        refresh_token: 'new',
+      });
+
+      expect(sign).toHaveBeenCalledWith(
+        {
+          id: 1,
+          account: 10,
+          roles: ['Reader'],
+          permissions: [{ r: 'user', p: ['R'] }],
+          version: 5,
+        },
+        TokenPurpose.ACCESS,
+      );
+    });
+
+    it('rejects a token whose session a logout deleted during the read', async () => {
+      repository.getRefreshToken.mockResolvedValue({
+        id: 3n,
+        sessionId: 2n,
+        session: null,
+      });
+
+      await expect(refresh()).rejects.toThrow(UnauthorizedException);
+      expect(repository.rotateRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['reused', 1],
+      ['ended', 0],
+    ])(
+      'rejects a token whose rotation answers %s',
+      async (outcome, revocations) => {
+        repository.rotateRefreshToken.mockResolvedValue({ outcome });
+
+        await expect(refresh()).rejects.toThrow(UnauthorizedException);
+        expect(repository.revokeSession).toHaveBeenCalledTimes(revocations);
+      },
+    );
+
+    it.each([
+      ['blocked', { isBlocked: true }],
+      ['deleted', { isDeleted: true }],
+    ])('ends the session of a %s user', async (_name, status) => {
+      repository.getRefreshToken.mockResolvedValue(stored(status));
+
+      await expect(refresh()).rejects.toThrow(UnauthorizedException);
+
+      expect(repository.revokeSession).toHaveBeenCalledWith(1n, 2n);
+      expect(repository.rotateRefreshToken).not.toHaveBeenCalled();
+      expect(sign).not.toHaveBeenCalled();
+    });
+
+    it('rejects an unverified user only when verification is required', async () => {
+      const { emails } = service['configurations'];
+      emails.verificationIsRequired = true;
+      try {
+        repository.getRefreshToken.mockResolvedValue(
+          stored({ isVerified: false }),
+        );
+        await expect(refresh()).rejects.toThrow(UnauthorizedException);
+
+        repository.getRefreshToken.mockResolvedValue(
+          stored({ isVerified: true }),
+        );
+        await expect(refresh()).resolves.toBeDefined();
+      } finally {
+        emails.verificationIsRequired = false;
+      }
     });
   });
 });

@@ -17,20 +17,18 @@ export class EmailRepository {
   ): Promise<(user_email & { user: user }) | null> {
     try {
       return await this.prismaService.$transaction(async (connection) => {
-        const owner = await connection.user.findFirst({
-          where: {
-            id: BigInt(userId),
-            accountId: BigInt(accountId),
-            isDeleted: false,
-            isBlocked: false,
-          },
-          select: { id: true },
-        });
-        if (!owner) {
+        const id = BigInt(userId);
+        // The lock makes concurrent requests count one after the other
+        const owners = await connection.$queryRaw<unknown[]>`
+          SELECT id FROM user
+          WHERE id = ${id} AND accountId = ${BigInt(accountId)}
+            AND isDeleted = false AND isBlocked = false
+          FOR UPDATE`;
+        if (owners.length === 0) {
           return null;
         }
         const count = await connection.user_email.count({
-          where: { userId: owner.id },
+          where: { userId: id },
         });
         if (count >= maxEmails) {
           throw new LimitationExceedException('Email limit exceeded for user');
@@ -39,7 +37,7 @@ export class EmailRepository {
           data: {
             email,
             isPrimary: count === 0,
-            user: { connect: { id: owner.id } },
+            user: { connect: { id } },
           },
           include: { user: true },
         });

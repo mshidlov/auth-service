@@ -176,6 +176,20 @@ describe('Email and password routes (e2e)', () => {
       .expect(401);
   });
 
+  it('keeps to the email limit when requests come in together', async () => {
+    const user = await signup();
+    const responses = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        addEmail(user, user.id, `${unique()}@mail.test`),
+      ),
+    );
+    const added = responses.filter(({ status }) => status === 201);
+    expect(added).toHaveLength(5);
+    expect(
+      added.filter(({ body }) => (body as EmailAddressDto).isPrimary),
+    ).toHaveLength(1);
+  });
+
   it('sends no reset link to an unknown or unverified address', async () => {
     const user = await signup();
     const email = `${unique()}@mail.test`;

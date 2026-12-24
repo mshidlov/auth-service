@@ -54,7 +54,7 @@ describe('PasswordService', () => {
     id: 5n,
     userId: 1n,
     email: EMAIL,
-    user: { username: 'jane', password },
+    user: { id: 1n, username: 'jane', password },
   });
   const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -62,7 +62,10 @@ describe('PasswordService', () => {
     jest.resetAllMocks();
     jest.spyOn(Logger.prototype, 'log').mockImplementation();
     jest.spyOn(Logger.prototype, 'error').mockImplementation(logError);
-    repository.getPassword.mockResolvedValue(row('current'));
+    repository.getPassword.mockResolvedValue({
+      ...row('current'),
+      user: { id: 1n, username: 'jane' },
+    });
     repository.getPasswordHistory.mockResolvedValue([row('older', 2n)]);
   });
 
@@ -86,6 +89,11 @@ describe('PasswordService', () => {
         expect(repository.updatePassword).not.toHaveBeenCalled();
       },
     );
+
+    it('answers 400 for a password that contains the username', async () => {
+      await expect(update('My-JANE-1')).rejects.toMatchObject({ status: 400 });
+      expect(repository.updatePassword).not.toHaveBeenCalled();
+    });
 
     it('answers 403 for a wrong current password', async () => {
       await expect(update('x', 'wrong')).rejects.toMatchObject({ status: 403 });

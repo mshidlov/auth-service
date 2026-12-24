@@ -20,11 +20,10 @@ describe('Google SSO', () => {
     id: 1n,
     accountId: 10n,
     username: 'user@gmail.test',
-    refreshToken: { token: 'refresh' },
   };
   const repository = {
     getUserByProviderId: jest.fn(),
-    getOrCreateUserRefreshToken: jest.fn(),
+    startSession: jest.fn(),
     getUserRolesAndPermissions: jest.fn(),
     isVerifiedEmailTaken: jest.fn(),
     createSsoUserAccount: jest.fn(),
@@ -104,7 +103,7 @@ describe('Google SSO', () => {
     );
     googleReports({ email: 'user@gmail.test', email_verified: true });
     repository.getUserByProviderId.mockResolvedValue(ssoUser);
-    repository.getOrCreateUserRefreshToken.mockResolvedValue({
+    repository.startSession.mockResolvedValue({
       token: 'refresh',
     });
     repository.getUserRolesAndPermissions.mockResolvedValue({
@@ -156,24 +155,12 @@ describe('Google SSO', () => {
       expect(String(res.headers['set-cookie'])).toContain(
         '__Host-access_token=jwt',
       );
+      expect(String(res.headers['set-cookie'])).toContain(
+        '__Host-refresh_token=refresh',
+      );
       expect(stateCookie(res)).toContain('Expires=Thu, 01 Jan 1970');
       expect(exchangeCode.mock.calls[0][1].code_verifier).toBe(
         cookie.split('.')[1],
-      );
-    });
-
-    it('logs in a user whose refresh token was removed by logout', async () => {
-      repository.getUserByProviderId.mockResolvedValue({
-        ...ssoUser,
-        refreshToken: null,
-      });
-      const { query, cookie } = await start();
-
-      const res = await callback(query.get('state'), cookie);
-
-      expect(res.headers.location).toBe(SUCCESS_URL);
-      expect(String(res.headers['set-cookie'])).toContain(
-        '__Host-refresh_token=refresh',
       );
     });
 
@@ -251,6 +238,7 @@ describe('Google SSO', () => {
       repository.getUserByProviderId.mockResolvedValue(null);
       repository.isVerifiedEmailTaken.mockResolvedValue(false);
       repository.createSsoUserAccount.mockResolvedValue({
+        refreshToken: { token: 'refresh' },
         user: { ...ssoUser, account: { name: '' } },
         userRole: { role: { name: 'Account Owner' } },
         permissions: [],

@@ -7,7 +7,7 @@ describe('PasswordRepository', () => {
   const connection = {
     password: { create: jest.fn(), deleteMany: jest.fn() },
     password_history: { create: jest.fn() },
-    refresh_token: { deleteMany: jest.fn() },
+    refresh_session: { deleteMany: jest.fn() },
     user: { updateMany: jest.fn() },
     user_email: { findFirst: jest.fn() },
   };
@@ -16,7 +16,16 @@ describe('PasswordRepository', () => {
     $transaction: async (run: (it: typeof connection) => unknown) =>
       run(connection),
   } as unknown as PrismaService);
-  const old = { id: 3n, userId: 7n, password: 'old' } as password;
+  const old = {
+    id: 3n,
+    userId: 7n,
+    salt: 's',
+    iterations: 1,
+    password: 'old',
+    pepperVersion: '1',
+    createdAt: new Date(1),
+    updatedAt: new Date(2),
+  };
   const update = (current: password | null) =>
     repository.updatePassword(7, 'salt', 'hash', 1, '1', current);
 
@@ -26,14 +35,15 @@ describe('PasswordRepository', () => {
   });
 
   it('moves the old password to the history and ends the sessions', async () => {
-    await update(old);
+    // As read by getPassword, with a relation that the history has no column for
+    await update({ ...old, user: {} } as password);
     expect(connection.password.deleteMany).toHaveBeenCalledWith({
       where: { id: 3n, userId: 7n },
     });
     expect(connection.password_history.create).toHaveBeenCalledWith({
       data: old,
     });
-    expect(connection.refresh_token.deleteMany).toHaveBeenCalledWith({
+    expect(connection.refresh_session.deleteMany).toHaveBeenCalledWith({
       where: { userId: 7n },
     });
     expect(connection.user.updateMany).toHaveBeenCalledWith({

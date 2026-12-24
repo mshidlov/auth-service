@@ -24,22 +24,22 @@ model account {
 }
 
 model user {
-  id               BigInt           @id @default(autoincrement())
-  username         String           @unique
+  id               BigInt            @id @default(autoincrement())
+  username         String            @unique
   firstName        String?
   lastName         String?
-  isVerified       Boolean          @default(false)
-  isBlocked        Boolean          @default(false)
-  isDeleted        Boolean          @default(false)
+  isVerified       Boolean           @default(false)
+  isBlocked        Boolean           @default(false)
+  isDeleted        Boolean           @default(false)
   /// Access tokens carry this number; raising it revokes all that were issued before.
   /// Raise it when setting isBlocked too, or unblocking makes unexpired tokens valid again.
-  tokenVersion     Int              @default(0)
+  tokenVersion     Int               @default(0)
   accountId        BigInt
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
   password         password?
-  account          account          @relation(fields: [accountId], references: [id])
-  refreshToken     refresh_token?
+  account          account           @relation(fields: [accountId], references: [id])
+  refreshSessions  refresh_session[]
   userRole         user_role[]
   third_party_auth single_sign_on[]
   user_email       user_email[]
@@ -79,13 +79,33 @@ enum single_sign_on_origin {
   GITHUB
 }
 
+/// One login on one device. Deleting the row ends the session, together with its tokens.
+model refresh_session {
+  id            BigInt          @id @default(autoincrement())
+  userId        BigInt
+  /// Moved forward by every refresh
+  expiresAt     DateTime
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  user          user            @relation(fields: [userId], references: [id])
+  refreshTokens refresh_token[]
+
+  @@index([userId])
+}
+
 model refresh_token {
-  id        BigInt   @id @default(autoincrement())
-  userId    BigInt   @unique
-  token     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  user      user     @relation(fields: [userId], references: [id])
+  id        BigInt          @id @default(autoincrement())
+  sessionId BigInt
+  /// SHA-256 of the token in hex: the token itself is not stored
+  tokenHash String          @unique @db.Char(64)
+  expiresAt DateTime
+  /// When a refresh replaced this token. The row stays until it expires, to notice a second use.
+  usedAt    DateTime?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  session   refresh_session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
 }
 
 model password {

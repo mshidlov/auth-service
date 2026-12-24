@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -12,9 +13,10 @@ import { TokenPurpose } from '../auth/token-purpose';
 import { PasswordRepository, type ResetEmail } from './password.repository';
 import { PasswordConfig } from './password.config';
 import { AuthUtils } from '../auth/auth.util';
+import { containsIgnoringCase } from '../decorators';
 import { UpdatePasswordDto } from './entities';
 import { PasswordChangedException } from './exceptions';
-import type { password } from '../generated/prisma/client';
+import type { password, user } from '../generated/prisma/client';
 import { describeError } from '../logging/describe-error';
 import { setRequestUser } from '../logging/request-context';
 import { MailingService } from '../notifications/mailing.service';
@@ -67,7 +69,8 @@ export class PasswordService {
     }
     const userId = Number(resetEmail.userId);
     setRequestUser(userId);
-    await this.replacePassword(userId, resetEmail.user.password, newPassword);
+    const { user } = resetEmail;
+    await this.replacePassword(user, user.password, newPassword);
     return { userId };
   }
 
@@ -87,7 +90,7 @@ export class PasswordService {
     ) {
       throw new ForbiddenException(`Cannot update password for user ${userId}`);
     }
-    await this.replacePassword(userId, current, newPassword);
+    await this.replacePassword(current.user, current, newPassword);
   }
 
   private async sendResetLink(resetEmail: ResetEmail): Promise<void> {
@@ -147,10 +150,17 @@ export class PasswordService {
   }
 
   private async replacePassword(
-    userId: number,
+    user: user,
     current: password | null,
     newPassword: string,
   ): Promise<void> {
+    // Signup checks this in its DTO, but these requests do not carry the username
+    if (containsIgnoringCase(newPassword, user.username)) {
+      throw new BadRequestException(
+        'newPassword must not contain the username',
+      );
+    }
+    const userId = Number(user.id);
     const history = await this.passwordRepository.getPasswordHistory(userId);
     if (await this.isPasswordReused([current, ...history], newPassword)) {
       throw new ConflictException('Password already used');

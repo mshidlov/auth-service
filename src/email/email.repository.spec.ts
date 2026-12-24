@@ -5,7 +5,7 @@ import { LimitationExceedException, UniqueException } from './exceptions';
 
 describe('EmailRepository', () => {
   const connection = {
-    user: { findFirst: jest.fn() },
+    $queryRaw: jest.fn(),
     user_email: {
       count: jest.fn(),
       create: jest.fn(),
@@ -22,7 +22,7 @@ describe('EmailRepository', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    connection.user.findFirst.mockResolvedValue({ id: 1n });
+    connection.$queryRaw.mockResolvedValue([{ id: 1n }]);
   });
 
   it.each([
@@ -49,13 +49,8 @@ describe('EmailRepository', () => {
   });
 
   it('adds nothing for a user who is not active in the account', async () => {
-    connection.user.findFirst.mockResolvedValue(null);
+    connection.$queryRaw.mockResolvedValue([]);
     await expect(create()).resolves.toBeNull();
-    expect(connection.user.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 1n, accountId: 10n, isDeleted: false, isBlocked: false },
-      }),
-    );
     expect(connection.user_email.create).not.toHaveBeenCalled();
   });
 

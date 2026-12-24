@@ -49,6 +49,13 @@ export class PasswordRepository {
     const id = BigInt(userId);
     try {
       return await this.prismaService.$transaction(async (connection) => {
+        // Whoever knew the old password must not stay signed in. The user row is locked
+        // first, as everywhere; see AuthenticationRepository.revokeSession
+        await connection.user.updateMany({
+          where: { id, isDeleted: false },
+          data: { tokenVersion: { increment: 1 } },
+        });
+        await connection.refresh_session.deleteMany({ where: { userId: id } });
         if (oldPassword) {
           const { count } = await connection.password.deleteMany({
             where: { id: oldPassword.id, userId: id },
@@ -57,16 +64,18 @@ export class PasswordRepository {
             throw new PasswordChangedException();
           }
           await connection.password_history.create({
-            data: { ...oldPassword },
+            data: {
+              id: oldPassword.id,
+              userId: id,
+              salt: oldPassword.salt,
+              iterations: oldPassword.iterations,
+              password: oldPassword.password,
+              pepperVersion: oldPassword.pepperVersion,
+              createdAt: oldPassword.createdAt,
+              updatedAt: oldPassword.updatedAt,
+            },
           });
         }
-        // Ends every session started with the old password: without its refresh token
-        // an old session cannot get an access token with the new version
-        await connection.refresh_token.deleteMany({ where: { userId: id } });
-        await connection.user.updateMany({
-          where: { id, isDeleted: false },
-          data: { tokenVersion: { increment: 1 } },
-        });
         return connection.password.create({
           data: {
             salt,
@@ -103,7 +112,7 @@ export class PasswordRepository {
   async getPassword(
     userId: number,
     accountId: number,
-  ): Promise<password | null> {
+  ): Promise<(password & { user: user }) | null> {
     return this.prismaService.password.findFirst({
       where: {
         userId: BigInt(userId),
@@ -113,6 +122,7 @@ export class PasswordRepository {
           isBlocked: false,
         },
       },
+      include: { user: true },
     });
   }
 }

@@ -91,14 +91,8 @@
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
     },
-    "local/id-conversion": {
-      "count": 1
-    },
     "local/user-soft-delete": {
       "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/auth/authentication.service.ts": {

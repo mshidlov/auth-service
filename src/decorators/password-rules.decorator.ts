@@ -25,6 +25,17 @@ export function IsNotCommonPassword(): PropertyDecorator {
   });
 }
 
+/** The rule of `DoesNotContainProperty`, for a value that is not in the same DTO. */
+export function containsIgnoringCase(value: string, other: string): boolean {
+  return (
+    other.length >= MIN_COMPARED_LENGTH &&
+    // The search is slow for some long inputs
+    value.length <= PASSWORD_MAX_LENGTH &&
+    other.length <= PASSWORD_MAX_LENGTH &&
+    value.toLowerCase().includes(other.toLowerCase())
+  );
+}
+
 /**
  * Rejects a value that contains the value of another property, ignoring case.
  * Values under 4 characters in that property are not compared, and neither is
@@ -40,11 +51,7 @@ export function DoesNotContainProperty(property: string): PropertyDecorator {
         return (
           typeof value !== 'string' ||
           typeof other !== 'string' ||
-          other.length < MIN_COMPARED_LENGTH ||
-          // The search is slow for some long inputs
-          value.length > PASSWORD_MAX_LENGTH ||
-          other.length > PASSWORD_MAX_LENGTH ||
-          !value.toLowerCase().includes(other.toLowerCase())
+          !containsIgnoringCase(value, other)
         );
       },
       defaultMessage: buildMessage(
