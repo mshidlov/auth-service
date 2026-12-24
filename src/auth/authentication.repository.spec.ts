@@ -108,16 +108,17 @@ describe('AuthenticationRepository', () => {
     const refresh_session = {
       create: jest.fn(),
       updateMany: jest.fn(),
-      delete: jest.fn(),
+      findMany: jest.fn(),
       deleteMany: jest.fn(),
     };
+    const user = { updateMany: jest.fn() };
     const refresh_token = {
       findUnique: jest.fn(),
       update: jest.fn(),
       create: jest.fn(),
       deleteMany: jest.fn(),
     };
-    const client = { refresh_session, refresh_token };
+    const client = { user, refresh_session, refresh_token };
     const repository = new AuthenticationRepository({
       ...client,
       $transaction: (run: (prisma: unknown) => unknown) => run(client),
@@ -131,6 +132,7 @@ describe('AuthenticationRepository', () => {
       jest.useFakeTimers({ now: NOW });
       refresh_session.updateMany.mockResolvedValue({ count: 1 });
       refresh_token.findUnique.mockResolvedValue({ id: 3n, usedAt: null });
+      refresh_session.findMany.mockResolvedValue([]);
     });
 
     afterEach(() => jest.useRealTimers());
@@ -148,9 +150,36 @@ describe('AuthenticationRepository', () => {
           },
         },
       });
-      expect(refresh_session.deleteMany).toHaveBeenCalledWith({
+      expect(refresh_session.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('removes the expired sessions of a user who logs in', async () => {
+      refresh_session.findMany.mockResolvedValue([{ id: 8n }, { id: 9n }]);
+
+      await repository.startSession(1n);
+
+      expect(refresh_session.findMany).toHaveBeenCalledWith({
         where: { userId: 1n, expiresAt: { lte: NOW } },
+        select: { id: true },
       });
+      expect(refresh_session.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: [8n, 9n] } },
+      });
+    });
+
+    it('revokes the access tokens together with the session, user row first', async () => {
+      await repository.revokeSession(1n, 2n);
+
+      expect(user.updateMany).toHaveBeenCalledWith({
+        where: { id: 1n, isDeleted: false },
+        data: { tokenVersion: { increment: 1 } },
+      });
+      expect(refresh_session.deleteMany).toHaveBeenCalledWith({
+        where: { id: 2n },
+      });
+      expect(user.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+        refresh_session.deleteMany.mock.invocationCallOrder[0],
+      );
     });
 
     it('replaces an unused token', async () => {
@@ -183,16 +212,13 @@ describe('AuthenticationRepository', () => {
       expect(refresh_token.update).not.toHaveBeenCalled();
     });
 
-    it('ends the session when a used token comes back later', async () => {
+    it('reports a used token that comes back later', async () => {
       refresh_token.findUnique.mockResolvedValue({
         id: 3n,
         usedAt: usedAgo(REFRESH_TOKEN_REUSE_GRACE_MS + 1),
       });
 
       await expect(rotate()).resolves.toEqual({ outcome: 'reused' });
-      expect(refresh_session.delete).toHaveBeenCalledWith({
-        where: { id: 2n },
-      });
       expect(refresh_token.create).not.toHaveBeenCalled();
     });
 

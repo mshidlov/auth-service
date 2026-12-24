@@ -71,7 +71,9 @@ describe('TokenService', () => {
 
   describe('refresh and logout', () => {
     const getRefreshToken = jest.fn(async () => ({
-      session: { user: { id: 7n, accountId: BigInt(claims.account) } },
+      session: {
+        user: { id: 7n, accountId: BigInt(claims.account), tokenVersion: 2 },
+      },
     }));
     const endSession = jest.fn();
     const authentication = new AuthenticationService(null, service, {
@@ -94,7 +96,7 @@ describe('TokenService', () => {
 
       await expect(
         service.verify(access_token, TokenPurpose.ACCESS),
-      ).resolves.toMatchObject({ payload: { id: 7 } });
+      ).resolves.toMatchObject({ payload: { id: 7, version: 2 } });
     });
 
     it('refresh rejects an access token older than the refresh token lifetime', async () => {

@@ -43,6 +43,7 @@ describe('security event logging', () => {
     getRefreshToken: jest.fn(),
     endSession: jest.fn(),
     rotateRefreshToken: jest.fn(),
+    revokeSession: jest.fn(),
     getUserByProviderId: jest.fn(),
     createSsoUserAccount: jest.fn(),
     isEmailExist: jest.fn(),

@@ -21,7 +21,7 @@ describe('token credentials', () => {
     id: 1n,
     sessionId: 2n,
     tokenHash: hashRefreshToken(REFRESH_TOKEN),
-    session: { user: { id: BigInt(USER_ID), accountId: 10n } },
+    session: { user: { id: BigInt(USER_ID), accountId: 10n, tokenVersion: 4 } },
   };
   type Where = { tokenHash: string; session: { userId: bigint } };
   const findFirst = jest.fn(async ({ where }: { where: Where }) => {
@@ -31,8 +31,12 @@ describe('token credentials', () => {
       : null;
   });
   const deleteSession = jest.fn(async () => ({ count: 1 }));
+  const updateUser = jest.fn(async () => ({ count: 1 }));
   const client = {
-    user: { findUnique: async () => ({ userRole: [] }) },
+    user: {
+      findUnique: async () => ({ userRole: [] }),
+      updateMany: updateUser,
+    },
     refresh_token: {
       findFirst,
       findUnique: async () => ({ ...row, usedAt: null }),
@@ -131,6 +135,14 @@ describe('token credentials', () => {
       expect(String(res.get('Set-Cookie'))).toContain(
         `__Host-refresh_token=${refresh_token};`,
       );
+      const { payload } = await app
+        .get(TokenService)
+        .verify(
+          (res.body as { access_token: string }).access_token,
+          TokenPurpose.ACCESS,
+        );
+      // The current version, not the one of the old access token
+      expect(payload).toMatchObject({ id: USER_ID, version: 4 });
       const setCookies = res.get('Set-Cookie');
       expect(setCookies).toHaveLength(2);
       for (const cookie of setCookies) {
@@ -188,6 +200,10 @@ describe('token credentials', () => {
       expect(deleteSession).toHaveBeenCalledWith({
         where: { id: row.sessionId },
       });
+      expect(updateUser).toHaveBeenCalledWith({
+        where: { id: BigInt(USER_ID), isDeleted: false },
+        data: { tokenVersion: { increment: 1 } },
+      });
     });
 
     it.each(['/logout', `/logout/${USER_ID}`, '/refresh'])(
@@ -207,6 +223,7 @@ describe('token credentials', () => {
         /__Host-access_token=;.*__Host-refresh_token=;/,
       );
       expect(deleteSession).not.toHaveBeenCalled();
+      expect(updateUser).not.toHaveBeenCalled();
     });
   });
 

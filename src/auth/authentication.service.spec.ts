@@ -19,6 +19,7 @@ describe('AuthenticationService', () => {
         getUserByUsername: async () => ({
           id: 1n,
           accountId: 10n,
+          tokenVersion: 3,
           password: {},
         }),
         startSession: async () => ({ token: 'refresh' }),
@@ -44,6 +45,7 @@ describe('AuthenticationService', () => {
           { r: 'user', p: ['R', 'U'] },
           { r: 'role', p: ['D'] },
         ],
+        version: 3,
       },
       TokenPurpose.ACCESS,
     );
@@ -122,7 +124,7 @@ describe('AuthenticationService', () => {
       getRefreshToken: jest.fn(),
       getUserRolesAndPermissions: jest.fn(),
       rotateRefreshToken: jest.fn(),
-      endSession: jest.fn(),
+      revokeSession: jest.fn(),
     };
     const service = new AuthenticationService(
       {} as AuthUtils,
@@ -136,7 +138,7 @@ describe('AuthenticationService', () => {
     const stored = (status: object = {}): object => ({
       id: 3n,
       sessionId: 2n,
-      session: { user: { id: 1n, accountId: 10n, ...status } },
+      session: { user: { id: 1n, accountId: 10n, tokenVersion: 5, ...status } },
     });
 
     beforeEach(() => {
@@ -173,17 +175,22 @@ describe('AuthenticationService', () => {
           account: 10,
           roles: ['Reader'],
           permissions: [{ r: 'user', p: ['R'] }],
+          version: 5,
         },
         TokenPurpose.ACCESS,
       );
     });
 
-    it.each(['reused', 'ended'])(
+    it.each([
+      ['reused', 1],
+      ['ended', 0],
+    ])(
       'rejects a token whose rotation answers %s',
-      async (outcome) => {
+      async (outcome, revocations) => {
         repository.rotateRefreshToken.mockResolvedValue({ outcome });
 
         await expect(refresh()).rejects.toThrow(UnauthorizedException);
+        expect(repository.revokeSession).toHaveBeenCalledTimes(revocations);
       },
     );
 
@@ -195,7 +202,7 @@ describe('AuthenticationService', () => {
 
       await expect(refresh()).rejects.toThrow(UnauthorizedException);
 
-      expect(repository.endSession).toHaveBeenCalledWith(1, 'old');
+      expect(repository.revokeSession).toHaveBeenCalledWith(1n, 2n);
       expect(repository.rotateRefreshToken).not.toHaveBeenCalled();
       expect(sign).not.toHaveBeenCalled();
     });

@@ -31,7 +31,7 @@ export interface IssuedRefreshToken {
 
 export type RefreshTokenRotation =
   | ({ outcome: 'rotated' } & IssuedRefreshToken)
-  /** The token was replaced before, so someone else may have it: the session is over. */
+  /** The token was replaced before, so someone else may have it: the caller must revoke the session. */
   | { outcome: 'reused' }
   /** A logout came first. */
   | { outcome: 'ended' };
@@ -203,11 +203,28 @@ export class AuthenticationRepository {
     return count > 0;
   }
 
+  /** What decides whether a user's access tokens are still accepted; null for a deleted user. */
+  async getTokenStatus(
+    userId: number,
+  ): Promise<Pick<user, 'isBlocked' | 'tokenVersion'> | null> {
+    return this.prismaService.user.findUnique({
+      where: { id: BigInt(userId), isDeleted: false },
+      select: { isBlocked: true, tokenVersion: true },
+    });
+  }
+
   /** Starts a session next to the ones the user has on other devices. */
   async startSession(userId: bigint): Promise<IssuedRefreshToken> {
-    await this.prismaService.refresh_session.deleteMany({
+    const expired = await this.prismaService.refresh_session.findMany({
       where: { userId, expiresAt: { lte: new Date() } },
+      select: { id: true },
     });
+    if (expired.length > 0) {
+      // By id: a range on userId would also lock the live sessions, and can deadlock with a logout
+      await this.prismaService.refresh_session.deleteMany({
+        where: { id: { in: expired.map(({ id }) => id) } },
+      });
+    }
     return this.createSession(this.prismaService, userId);
   }
 
@@ -243,10 +260,21 @@ export class AuthenticationRepository {
         'Refresh token does not exist or token mismatch',
       );
     }
-    // By id only: a filter on the tokens would lock them before the session, and a
-    // concurrent rotation locks them in the other order
-    await this.prismaService.refresh_session.deleteMany({
-      where: { id: found.sessionId },
+    await this.revokeSession(BigInt(userId), found.sessionId);
+  }
+
+  /**
+   * Ends one session, and revokes every access token issued to the user so far. Other
+   * sessions of the user get a new access token with their next refresh.
+   * Everything that locks these rows does so in the order user, session, tokens.
+   */
+  async revokeSession(userId: bigint, sessionId: bigint): Promise<void> {
+    await this.prismaService.$transaction(async (prisma) => {
+      await prisma.user.updateMany({
+        where: { id: userId, isDeleted: false },
+        data: { tokenVersion: { increment: 1 } },
+      });
+      await prisma.refresh_session.deleteMany({ where: { id: sessionId } });
     });
   }
 
@@ -277,7 +305,6 @@ export class AuthenticationRepository {
           current.usedAt &&
           now - current.usedAt.getTime() > REFRESH_TOKEN_REUSE_GRACE_MS
         ) {
-          await prisma.refresh_session.delete({ where: { id: sessionId } });
           return { outcome: 'reused' };
         }
         if (!current.usedAt) {
@@ -368,7 +395,11 @@ export class AuthenticationRepository {
     }
   }
 
-  /** Finds an unexpired token of this user, also one that was used before. */
+  /**
+   * Finds an unexpired token of this user, also one that was used before. The user is read
+   * in a later query than the token, so a logout can come in between. That is safe only
+   * because rotateRefreshToken then finds the session gone, and nothing is issued.
+   */
   async getRefreshToken(
     userId: number,
     token: string,

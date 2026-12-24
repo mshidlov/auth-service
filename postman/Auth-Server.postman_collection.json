@@ -109,6 +109,23 @@
 				},
 				{
 					"name": "refresh jwt (headers)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"// Every refresh replaces both tokens\r",
+									"if (pm.response.code === 200) {\r",
+									"    const { access_token, refresh_token } = pm.response.json();\r",
+									"    pm.environment.set(\"user-token\", access_token);\r",
+									"    pm.environment.set(\"user-refresh-token\", refresh_token);\r",
+									"}"
+								],
+								"type": "text/javascript",
+								"packages": {}
+							}
+						}
+					],
 					"request": {
 						"auth": {
 							"type": "bearer",
@@ -142,6 +159,23 @@
 				},
 				{
 					"name": "refresh jwt (cookies)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"// Every refresh replaces both tokens\r",
+									"if (pm.response.code === 200) {\r",
+									"    const { access_token, refresh_token } = pm.response.json();\r",
+									"    pm.environment.set(\"user-token\", access_token);\r",
+									"    pm.environment.set(\"user-refresh-token\", refresh_token);\r",
+									"}"
+								],
+								"type": "text/javascript",
+								"packages": {}
+							}
+						}
+					],
 					"request": {
 						"method": "POST",
 						"header": [

@@ -5,7 +5,6 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import {
-  JwtPayloadDto,
   LoginRequest,
   LoginResponse,
   PermissionsDto,
@@ -15,7 +14,10 @@ import {
 import { AuthUtils } from './auth.util';
 import { Jwt, TokenService } from './token.service';
 import { TokenPurpose } from './token-purpose';
-import { parseAccessTokenPayload } from './access-token-payload';
+import {
+  AccessTokenClaims,
+  parseAccessTokenPayload,
+} from './access-token-payload';
 import { describeError } from '../logging/describe-error';
 import { setRequestUser } from '../logging/request-context';
 import {
@@ -77,16 +79,10 @@ export class AuthenticationService {
     );
     const permissionsAndRoles =
       await this.authenticationRepository.getUserRolesAndPermissions(user.id);
-    const JWT: string = await this.tokenService.sign(
-      {
-        id: Number(user.id),
-        account: Number(user.accountId),
-        roles: permissionsAndRoles.roles,
-        permissions: this.convertPermissionsToPermissionsDto(
-          permissionsAndRoles.permissions,
-        ),
-      },
-      TokenPurpose.ACCESS,
+    const JWT: string = await this.signToken(
+      user,
+      permissionsAndRoles.roles,
+      permissionsAndRoles.permissions,
     );
     return {
       access_token: JWT,
@@ -193,7 +189,7 @@ export class AuthenticationService {
   private async tokenPayload(
     jwt: string,
     maxAge?: number,
-  ): Promise<JwtPayloadDto> {
+  ): Promise<AccessTokenClaims> {
     let decoded: Jwt;
     try {
       decoded = await this.tokenService.decode(
@@ -253,7 +249,10 @@ export class AuthenticationService {
     const { user } = current.session;
     if (user.isBlocked || user.isDeleted) {
       // Otherwise the session would come back when the user is unblocked
-      await this.authenticationRepository.endSession(id, refresh_token);
+      await this.authenticationRepository.revokeSession(
+        user.id,
+        current.sessionId,
+      );
       throw new UnauthorizedException('Invalid refresh token provided.');
     }
     if (this.configurations.emails.verificationIsRequired && !user.isVerified) {
@@ -262,17 +261,16 @@ export class AuthenticationService {
 
     const { roles, permissions } =
       await this.authenticationRepository.getUserRolesAndPermissions(user.id);
-    const newAccessToken = await this.signToken(
-      Number(user.id),
-      Number(user.accountId),
-      roles,
-      permissions,
-    );
+    const newAccessToken = await this.signToken(user, roles, permissions);
     // Last, so that a failure above does not use up the token
     const rotation =
       await this.authenticationRepository.rotateRefreshToken(current);
     if (rotation.outcome !== 'rotated') {
       if (rotation.outcome === 'reused') {
+        await this.authenticationRepository.revokeSession(
+          user.id,
+          current.sessionId,
+        );
         this.logger.warn(
           `A used refresh token was presented again: ended session ${current.sessionId} of user ${id}`,
         );
@@ -337,18 +335,18 @@ export class AuthenticationService {
   }
 
   private async signToken(
-    id: number,
-    account: number,
+    user: Pick<user, 'id' | 'accountId' | 'tokenVersion'>,
     roles: string[],
     permissions: { resource: string; privilege: privilege }[],
   ): Promise<string> {
     const permissionsDto = this.convertPermissionsToPermissionsDto(permissions);
     return await this.tokenService.sign(
       {
-        id,
-        account,
+        id: Number(user.id),
+        account: Number(user.accountId),
         roles,
         permissions: permissionsDto,
+        version: user.tokenVersion,
       },
       TokenPurpose.ACCESS,
     );
@@ -362,12 +360,7 @@ export class AuthenticationService {
     const { roles, permissions } = permissionsAndRoles;
 
     return {
-      access_token: await this.signToken(
-        Number(id),
-        Number(accountId),
-        roles,
-        permissions,
-      ),
+      access_token: await this.signToken(ssoUser, roles, permissions),
       refresh_token: refreshToken.token,
       user: {
         id: Number(id),
@@ -392,12 +385,7 @@ export class AuthenticationService {
     setRequestUser(user.id);
     const mappedRoles = roles.map((it) => it.role.name);
     return {
-      access_token: await this.signToken(
-        Number(user.id),
-        Number(user.accountId),
-        mappedRoles,
-        permissions,
-      ),
+      access_token: await this.signToken(user, mappedRoles, permissions),
       refresh_token: refreshToken.token,
       user: {
         id: Number(user.id),

@@ -40,6 +40,10 @@ export class PasswordRepository {
         });
       }
       // Whoever knew the old password must not stay signed in
+      await connection.user.updateMany({
+        where: { id: BigInt(userId), isDeleted: false },
+        data: { tokenVersion: { increment: 1 } },
+      });
       await connection.refresh_session.deleteMany({
         where: { userId: BigInt(userId) },
       });

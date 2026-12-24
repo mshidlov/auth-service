@@ -142,6 +142,14 @@ describe('Auth service (e2e)', () => {
       access_token: string;
       refresh_token: string;
     }) => http().post('/refresh').set('Cookie', cookies(session));
+    const claimsOf = (accessToken: string) =>
+      JSON.parse(
+        Buffer.from(accessToken.split('.')[1], 'base64url').toString(),
+      ) as { id: number; roles: string[] };
+    const readUser = (session: LoginResponse) =>
+      http()
+        .get(`/user/${claimsOf(session.access_token).id}`)
+        .auth(session.access_token, { type: 'bearer' });
     const tokenRow = (token: string) =>
       prisma.refresh_token.findUnique({
         where: { tokenHash: hashRefreshToken(token) },
@@ -180,6 +188,8 @@ describe('Auth service (e2e)', () => {
       await refresh(session).expect(401);
 
       await refresh(current).expect(401);
+      // The thief may hold the access token too
+      await readUser(current).expect(401);
       expect(await tokenRow(session.refresh_token)).toBeNull();
       await refresh(otherDevice).expect(200);
     });
@@ -201,7 +211,9 @@ describe('Auth service (e2e)', () => {
       await http().post('/logout').set('Cookie', cookies(session)).expect(200);
 
       await refresh(session).expect(401);
-      await refresh(login.body as LoginResponse).expect(200);
+      // The other device needs a new access token, which its own session still gives it
+      const other = await refresh(login.body as LoginResponse).expect(200);
+      await readUser(other.body as LoginResponse).expect(200);
     });
 
     it('lets no refresh survive a simultaneous logout', async () => {
@@ -223,13 +235,7 @@ describe('Auth service (e2e)', () => {
 
     it('takes the roles from the database, not from the old token', async () => {
       const { session } = await signup();
-      const roles = (token: string) =>
-        (
-          JSON.parse(
-            Buffer.from(token.split('.')[1], 'base64url').toString(),
-          ) as { roles: string[] }
-        ).roles;
-      expect(roles(session.access_token)).toEqual(['Account Owner']);
+      expect(claimsOf(session.access_token).roles).toEqual(['Account Owner']);
       await prisma.user_role.deleteMany({
         where: { userId: BigInt(session.user.id) },
       });
@@ -237,7 +243,7 @@ describe('Auth service (e2e)', () => {
       const refreshed = await refresh(session).expect(200);
       const current = refreshed.body as LoginResponse;
 
-      expect(roles(current.access_token)).toEqual([]);
+      expect(claimsOf(current.access_token).roles).toEqual([]);
     });
 
     it('does not bring the session back when a blocked user is unblocked', async () => {
@@ -255,4 +261,45 @@ describe('Auth service (e2e)', () => {
       await refresh(session).expect(401);
     });
   });
+
+  it('revokes the access tokens of a user who logs out', async () => {
+    const { username, password, session } = await signup();
+    const readUser = (accessToken: string) =>
+      http()
+        .get(`/user/${session.user.id}`)
+        .auth(accessToken, { type: 'bearer' });
+
+    await http().post('/logout').set('Cookie', cookies(session)).expect(200);
+    await readUser(session.access_token).expect(401);
+
+    const response = await http()
+      .post('/login')
+      .send({ username, password })
+      .expect(201);
+    const next = response.body as LoginResponse;
+    await readUser(next.access_token).expect(200);
+    await readUser(session.access_token).expect(401);
+
+    const refreshed = await http()
+      .post('/refresh')
+      .set('Cookie', cookies(next))
+      .expect(200);
+    await readUser((refreshed.body as LoginResponse).access_token).expect(200);
+  });
+
+  it.each([{ isBlocked: true }, { isDeleted: true }])(
+    'rejects the access token of a user with %j',
+    async (state) => {
+      const { session } = await signup();
+      await prisma.user.update({
+        where: { id: BigInt(session.user.id) },
+        data: state,
+      });
+
+      await http()
+        .get(`/user/${session.user.id}`)
+        .auth(session.access_token, { type: 'bearer' })
+        .expect(401);
+    },
+  );
 });
