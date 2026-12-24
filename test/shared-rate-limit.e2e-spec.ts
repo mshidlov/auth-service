@@ -51,12 +51,12 @@ describe('RedisRateLimitStore (e2e)', () => {
 
   it('accepts hits again after the window, which blocked hits do not extend', async () => {
     const key = newName();
-    const short = limit(1, 600);
+    const short = limit(1, 2000);
     await one.hit(short, key);
     await delay(300);
     const { retryAfterMs } = await other.hit(short, key);
     expect(retryAfterMs).toBeGreaterThan(0);
-    expect(retryAfterMs).toBeLessThanOrEqual(300);
+    expect(retryAfterMs).toBeLessThanOrEqual(1700);
 
     await delay(retryAfterMs + 50);
     expect((await other.hit(short, key)).retryAfterMs).toBe(0);

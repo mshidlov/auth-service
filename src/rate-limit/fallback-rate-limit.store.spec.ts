@@ -95,6 +95,42 @@ describe('FallbackRateLimitStore', () => {
     expect(shared.size(LIMIT)).toBe(0);
   });
 
+  it('clears the counters of both stores', async () => {
+    const store = connect();
+    await shared.hit(LIMIT, 'a');
+    down = true;
+    await store.hit(LIMIT, 'a');
+    await store.hit(LIMIT, 'a');
+    down = false;
+    now = 5000;
+    await store.clear(LIMIT, 'a');
+    expect(shared.size(LIMIT)).toBe(0);
+
+    down = true;
+    expect(await isBlocked(store)).toBe(false);
+  });
+
+  it('repeats the error every 5 minutes while the shared store fails', async () => {
+    const store = connect();
+    down = true;
+    for (now = 0; now <= 600_000; now += 10_000) {
+      await isBlocked(store);
+    }
+
+    expect(error).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not report a recovery for a call that began before the failure', async () => {
+    const store = connect();
+    const slow = store.hit(LIMIT, 'a');
+    down = true;
+    await Promise.all([store.hit(LIMIT, 'b'), slow]);
+    await slow;
+
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it('does not fail a login when a counter cannot be updated', async () => {
     const store = connect();
     const { window } = await store.hit(LIMIT, 'a');

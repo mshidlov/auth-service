@@ -21,7 +21,9 @@ describe('normalizeUsername and utf8mb4_unicode_ci (e2e)', () => {
        ORDER BY i`,
       JSON.stringify(characters),
     );
-    return rows.map(({ weights }) => weights.match(/.{4}/g) ?? []);
+    // MySQL has no weight of its own for most ideographs and rare characters. It
+    // writes their code point as FBxx and a second number, which belong together.
+    return rows.map(({ weights }) => weights.match(/FB.{6}|.{4}/g) ?? []);
   }
 
   // The "|" keeps a space from being removed as a trailing one
@@ -36,24 +38,20 @@ describe('normalizeUsername and utf8mb4_unicode_ci (e2e)', () => {
     const weights = await weightsOf(characters);
     expect(weights).toHaveLength(characters.length);
 
-    // What each weight, or a group of them that only occurs together, looks like
+    // What each weight looks like
     const forms = new Map<string, string>();
     characters.forEach((character, i) => {
       if (weights[i].length === 1 && !forms.has(weights[i][0])) {
         forms.set(weights[i][0], normalize(character));
       }
     });
-    const different = characters.filter((character, i) => {
-      const form = normalize(character);
-      if (weights[i].every((weight) => forms.has(weight))) {
-        return form !== weights[i].map((weight) => forms.get(weight)).join('');
-      }
-      const group = weights[i].join('');
-      if (!forms.has(group)) {
-        forms.set(group, form);
-      }
-      return form !== forms.get(group);
-    });
+    // Without this, a character could go unchecked
+    expect(weights.flat().filter((weight) => !forms.has(weight))).toEqual([]);
+    const different = characters.filter(
+      (character, i) =>
+        normalize(character) !==
+        weights[i].map((weight) => forms.get(weight)).join(''),
+    );
 
     expect(different.map((it) => it.codePointAt(0).toString(16))).toEqual([]);
   });

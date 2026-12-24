@@ -19,6 +19,7 @@ class Relay {
   port = 0;
   private server: Server;
   private readonly sockets = new Set<Socket>();
+  private readonly abandoned = new Set<Socket>();
 
   async open(): Promise<void> {
     const { hostname, port } = new URL(redisUrl);
@@ -45,12 +46,20 @@ class Relay {
 
   async close(): Promise<void> {
     const closed = new Promise((resolve) => this.server.close(resolve));
-    this.sockets.forEach((socket) => socket.destroy());
+    for (const socket of [...this.sockets, ...this.abandoned]) {
+      socket.destroy();
+    }
     await closed;
   }
 
   async freeze(): Promise<void> {
     this.sockets.forEach((socket) => socket.pause());
+  }
+
+  /** Only connections made from now on work, as when a dead host was replaced. */
+  async abandon(): Promise<void> {
+    this.sockets.forEach((socket) => this.abandoned.add(socket));
+    this.sockets.clear();
   }
 
   async thaw(): Promise<void> {
@@ -92,6 +101,7 @@ describe('Rate limits when Redis fails and comes back (e2e)', () => {
   it.each([
     ['closed and refused', () => relay.close(), () => relay.open()],
     ['frozen', () => relay.freeze(), () => relay.thaw()],
+    ['dead and never closed', () => relay.freeze(), () => relay.abandon()],
   ])(
     'limits locally while the connection is %s, then shares again by itself',
     async (_name, fail, repair) => {
@@ -106,7 +116,7 @@ describe('Rate limits when Redis fails and comes back (e2e)', () => {
       expect(await isShared()).toBe(false);
 
       await repair();
-      const deadline = performance.now() + 15_000;
+      const deadline = performance.now() + 25_000;
       while (!(await isShared()) && performance.now() < deadline) {
         await delay(250);
       }
@@ -114,5 +124,6 @@ describe('Rate limits when Redis fails and comes back (e2e)', () => {
       // Redis kept its counters
       expect(await isBlocked(blockedBefore)).toBe(true);
     },
+    40_000,
   );
 });

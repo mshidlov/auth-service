@@ -77,6 +77,8 @@ describe('RateLimitConfig', () => {
       'http://:hunter2@localhost',
       'redis://',
       'redis://:hunter2@localhost/name',
+      'redis://:hunter2@localhost/0?ssl=true',
+      'redis://:hunter2@localhost/0#1',
       'redis://:hunter2@local host',
     ])('refuses %p without repeating it', (value) => {
       let message = '';

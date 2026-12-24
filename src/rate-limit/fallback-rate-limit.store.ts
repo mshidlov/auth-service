@@ -7,6 +7,7 @@ import type {
 } from './rate-limit.store';
 
 const RETRY_AFTER_MS = 5000;
+const REPEAT_LOG_AFTER_MS = 5 * 60_000;
 const LOCAL_WINDOW = 'local:';
 
 export interface SharedRateLimitStore extends RateLimitStore {
@@ -17,14 +18,16 @@ export interface SharedRateLimitStore extends RateLimitStore {
  * Counts in the shared store, and in this process while that one fails. Logins
  * then keep working and stay limited, but by each instance on its own. After a
  * failure the shared store is left alone for a few seconds, so that not every
- * request has to wait for its timeout.
+ * request has to wait for its timeout. A release or clear is dropped then, so
+ * hits can stay counted until their window ends, but none is ever forgotten.
  */
 export class FallbackRateLimitStore
   implements RateLimitStore, OnApplicationShutdown
 {
   private readonly logger = new Logger(FallbackRateLimitStore.name);
   private readonly local = new MemoryRateLimitStore();
-  private failing = false;
+  /** When the failure was last logged; unset while the shared store works. */
+  private failureLoggedAt?: number;
   private retryAt = 0;
 
   constructor(private readonly shared: SharedRateLimitStore) {}
@@ -66,15 +69,23 @@ export class FallbackRateLimitStore
     }
     try {
       const result = await action();
-      if (this.failing) {
-        this.failing = false;
+      // Another call can have failed while this one was on its way
+      if (
+        this.failureLoggedAt !== undefined &&
+        performance.now() >= this.retryAt
+      ) {
+        this.failureLoggedAt = undefined;
         this.logger.log('Rate limits are shared between instances again');
       }
       return result;
     } catch (error) {
-      this.retryAt = performance.now() + RETRY_AFTER_MS;
-      if (!this.failing) {
-        this.failing = true;
+      const now = performance.now();
+      this.retryAt = now + RETRY_AFTER_MS;
+      if (
+        this.failureLoggedAt === undefined ||
+        now - this.failureLoggedAt >= REPEAT_LOG_AFTER_MS
+      ) {
+        this.failureLoggedAt = now;
         this.logger.error(
           `Rate limits are counted per instance, because Redis failed: ${error instanceof Error ? error.message || error.name : 'unknown error'}`,
         );

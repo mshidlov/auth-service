@@ -29,13 +29,16 @@ function parseRedisUrl(value: string | undefined): string | undefined {
   if (!url) {
     return undefined;
   }
-  const { protocol, hostname, pathname } = URL.canParse(url)
+  const { protocol, hostname, pathname, search, hash } = URL.canParse(url)
     ? new URL(url)
     : ({} as Partial<URL>);
   if (
     !['redis:', 'rediss:'].includes(protocol) ||
     !hostname ||
-    !/^(\/\d*)?$/.test(pathname)
+    !/^(\/\d*)?$/.test(pathname) ||
+    // The client would ignore these, also one that asks for TLS
+    search ||
+    hash
   ) {
     throw new Error(
       'REDIS_URL is not valid, expected redis[s]://[[user]:password@]host[:port][/database]',
