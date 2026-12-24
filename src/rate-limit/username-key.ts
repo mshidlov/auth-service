@@ -55,7 +55,7 @@ function normalizeCharacter(character: string): string {
  * apart may in rare cases get the same form too.
  */
 export function normalizeUsername(username: string): string {
-  return [...username].map(normalizeCharacter).join('').replace(/ +$/, '');
+  return [...username].map(normalizeCharacter).join('').trimEnd();
 }
 
 /** The counter key of a username, or undefined for a value that LoginRequest rejects. */
