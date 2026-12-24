@@ -69,7 +69,10 @@ describe('TokenService', () => {
   });
 
   describe('refresh and logout', () => {
-    const getRefreshToken = jest.fn(async () => ({ userId: 7n }));
+    const getRefreshToken = jest.fn(async () => ({
+      userId: 7n,
+      user: { tokenVersion: 2 },
+    }));
     const deleteRefreshToken = jest.fn();
     const authentication = new AuthenticationService(null, service, {
       getRefreshToken,
@@ -89,7 +92,7 @@ describe('TokenService', () => {
 
       await expect(
         service.verify(access_token, TokenPurpose.ACCESS),
-      ).resolves.toMatchObject({ payload: claims });
+      ).resolves.toMatchObject({ payload: { ...claims, version: 2 } });
     });
 
     it.each([

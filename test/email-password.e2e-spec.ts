@@ -151,7 +151,7 @@ describe('Email and password routes (e2e)', () => {
       .expect(200);
   });
 
-  it('resets a forgotten password once per link and ends the session', async () => {
+  it('resets a forgotten password once per link and ends the sessions', async () => {
     const user = await signup();
     const { email } = await addVerifiedEmail(user);
     await forgot(email);
@@ -165,6 +165,10 @@ describe('Email and password routes (e2e)', () => {
 
     await login(user.username, user.password).expect(401);
     await login(user.username, password).expect(201);
+    await http()
+      .get(`/user/${user.id}`)
+      .auth(user.session.access_token, { type: 'bearer' })
+      .expect(401);
     await http()
       .post('/refresh')
       .set('Authorization', `Bearer ${user.session.access_token}`)

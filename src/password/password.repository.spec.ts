@@ -8,6 +8,7 @@ describe('PasswordRepository', () => {
     password: { create: jest.fn(), deleteMany: jest.fn() },
     password_history: { create: jest.fn() },
     refresh_token: { deleteMany: jest.fn() },
+    user: { updateMany: jest.fn() },
     user_email: { findFirst: jest.fn() },
   };
   const repository = new PasswordRepository({
@@ -24,7 +25,7 @@ describe('PasswordRepository', () => {
     connection.password.deleteMany.mockResolvedValue({ count: 1 });
   });
 
-  it('moves the old password to the history and ends the session', async () => {
+  it('moves the old password to the history and ends the sessions', async () => {
     await update(old);
     expect(connection.password.deleteMany).toHaveBeenCalledWith({
       where: { id: 3n, userId: 7n },
@@ -34,6 +35,10 @@ describe('PasswordRepository', () => {
     });
     expect(connection.refresh_token.deleteMany).toHaveBeenCalledWith({
       where: { userId: 7n },
+    });
+    expect(connection.user.updateMany).toHaveBeenCalledWith({
+      where: { id: 7n, isDeleted: false },
+      data: { tokenVersion: { increment: 1 } },
     });
     expect(connection.password.create).toHaveBeenCalledTimes(1);
   });

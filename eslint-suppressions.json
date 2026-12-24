@@ -275,9 +275,6 @@
     "@typescript-eslint/no-unsafe-return": {
       "count": 1
     },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 1
     }

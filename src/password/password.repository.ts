@@ -35,8 +35,8 @@ export class PasswordRepository {
   }
 
   /**
-   * Replaces the password that the caller has checked, and deletes the refresh
-   * token, so that a session started with the old password cannot be renewed.
+   * Replaces the password that the caller has checked, and ends the sessions of
+   * the user.
    */
   async updatePassword(
     userId: number,
@@ -60,7 +60,13 @@ export class PasswordRepository {
             data: { ...oldPassword },
           });
         }
+        // Ends every session started with the old password: without its refresh token
+        // an old session cannot get an access token with the new version
         await connection.refresh_token.deleteMany({ where: { userId: id } });
+        await connection.user.updateMany({
+          where: { id, isDeleted: false },
+          data: { tokenVersion: { increment: 1 } },
+        });
         return connection.password.create({
           data: {
             salt,

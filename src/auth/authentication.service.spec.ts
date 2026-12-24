@@ -20,6 +20,7 @@ describe('AuthenticationService', () => {
         getUserByUsername: async () => ({
           id: 1n,
           accountId: 10n,
+          tokenVersion: 3,
           password: {},
         }),
         getOrCreateUserRefreshToken: async () => ({ token: 'refresh' }),
@@ -45,6 +46,7 @@ describe('AuthenticationService', () => {
           { r: 'user', p: ['R', 'U'] },
           { r: 'role', p: ['D'] },
         ],
+        version: 3,
       },
       TokenPurpose.ACCESS,
     );

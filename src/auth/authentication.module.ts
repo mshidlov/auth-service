@@ -24,6 +24,7 @@ import { createAuthOptions } from './auth-options.factory';
     AuthenticationRepository,
     AuthenticationService,
   ],
-  exports: [AuthUtils, TokenService],
+  // AuthenticationRepository is for JwtStrategy, which AppModule provides
+  exports: [AuthenticationRepository, AuthUtils, TokenService],
 })
 export class AuthenticationModule {}
