@@ -1,10 +1,11 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { JwtGuard } from '../auth/guards';
 import { PasswordController } from './password.controller';
 import { PasswordService } from './password.service';
+import { createValidationPipe } from '../validation-pipe';
 
 const STRONG = 'Str0ng-passphrase!';
 
@@ -27,7 +28,7 @@ describe('PasswordController', () => {
       })
       .compile();
     app = module.createNestApplication({ logger: false });
-    app.useGlobalPipes(new ValidationPipe());
+    app.useGlobalPipes(createValidationPipe());
     await app.init();
   });
 

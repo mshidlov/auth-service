@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsBoolean, IsDate, IsNumber, IsString } from 'class-validator';
+import { MaxCharacters, VARCHAR_MAX_LENGTH } from '../../decorators';
 
 export class UserDto {
   @ApiProperty({
@@ -21,6 +22,7 @@ export class UserDto {
     example: 'John',
   })
   @IsString()
+  @MaxCharacters(VARCHAR_MAX_LENGTH)
   firstName: string;
 
   @ApiProperty({
@@ -28,6 +30,7 @@ export class UserDto {
     example: 'Doe',
   })
   @IsString()
+  @MaxCharacters(VARCHAR_MAX_LENGTH)
   lastName: string;
 
   @ApiProperty({

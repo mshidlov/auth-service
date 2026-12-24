@@ -4,12 +4,9 @@ import {
   IsEmail,
   IsNotEmpty,
   IsNumber,
-  MaxLength,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
-
-// Length of the user_email.email column (Prisma's default VARCHAR for MySQL)
-const EMAIL_MAX_LENGTH = 191;
+import { MaxCharacters, VARCHAR_MAX_LENGTH } from '../../decorators';
 
 export class EmailAddressDto {
   @ApiProperty({
@@ -25,7 +22,7 @@ export class EmailAddressDto {
   })
   @IsEmail()
   @IsNotEmpty()
-  @MaxLength(EMAIL_MAX_LENGTH)
+  @MaxCharacters(VARCHAR_MAX_LENGTH)
   email: string;
 
   @ApiProperty({
